@@ -1,0 +1,23 @@
+.dogear-entry-input {
+	width: 100%;
+	font-size: 1.1em;
+	padding: 0.4em;
+	margin-bottom: 0.75em;
+}
+
+.dogear-modal-buttons {
+	display: flex;
+	justify-content: flex-end;
+}
+
+.dogear-status-table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.dogear-status-table th,
+.dogear-status-table td {
+	text-align: left;
+	padding: 0.35em 0.6em;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
