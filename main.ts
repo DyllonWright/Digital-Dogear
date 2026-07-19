@@ -2,7 +2,9 @@ import { Editor, MarkdownView, Notice, Plugin, TFile } from "obsidian";
 import { getOrCreateDailyNote } from "./src/dailyNote";
 import { parseTimeToMinutes, seriesKey, DogearIndex } from "./src/dogearIndex";
 import { EntryInputModal } from "./src/entryModal";
-import { cloneMediaTypes, BUILTIN_MEDIA_TYPES, typeById } from "./src/mediaTypes";
+import { renderDogearBlock } from "./src/calendarBlock";
+import { parseHeatConfig } from "./src/heatmap";
+import { cloneMediaTypes, BUILTIN_MEDIA_TYPES, formatRange, typeById } from "./src/mediaTypes";
 import {
 	buildNewDogearLine,
 	buildRolledLine,
@@ -13,7 +15,7 @@ import {
 } from "./src/parser";
 import { DigitalDogearSettingTab } from "./src/settingsTab";
 import { DogearStatusModal } from "./src/statusModal";
-import { SeriesChoice, SeriesSuggestModal } from "./src/suggestModal";
+import { SeriesChoice, SeriesGlance, SeriesSuggestModal } from "./src/suggestModal";
 import {
 	DEFAULT_SETTINGS,
 	DigitalDogearSettings,
@@ -62,6 +64,25 @@ export default class DigitalDogearPlugin extends Plugin {
 			},
 		});
 
+		this.addCommand({
+			id: "mark-complete",
+			name: "Mark content complete",
+			callback: () => this.markComplete(),
+		});
+
+		this.addCommand({
+			id: "insert-calendar",
+			name: "Insert dogear calendar block",
+			editorCallback: (editor) => editor.replaceSelection("```dd\nrange: month\n```\n"),
+		});
+
+		// Native GitHub-style heatmap. Both fences render the same block.
+		for (const alias of ["dd", "digital-dogear"]) {
+			this.registerMarkdownCodeBlockProcessor(alias, (source, el) => {
+				renderDogearBlock(el, parseHeatConfig(source), this.index, this.settings);
+			});
+		}
+
 		this.app.workspace.onLayoutReady(() => {
 			void this.index.rebuildAll();
 		});
@@ -108,7 +129,67 @@ export default class DigitalDogearPlugin extends Plugin {
 	private logDogear(): void {
 		const known = this.index.getKnownNames();
 		const enabled = this.settings.mediaTypes.filter((t) => t.enabled);
-		new SeriesSuggestModal(this.app, known, enabled, (choice) => this.onSeriesChosen(choice)).open();
+		new SeriesSuggestModal(
+			this.app,
+			known,
+			enabled,
+			(choice) => this.onSeriesChosen(choice),
+			(typeId, name) => this.seriesGlance(typeId, name)
+		).open();
+	}
+
+	/** At-a-glance for the picker: latest position + this series' recent activity. */
+	private seriesGlance(typeId: string, name: string): SeriesGlance {
+		const type = typeById(typeId, this.settings.mediaTypes);
+		const pointer = this.index.getPointer(typeId, name);
+		const latest = type && pointer ? formatRange(type, pointer.position) : null;
+		const byDay = new Map<string, string[]>();
+		for (const [day, entries] of this.index.getSeriesActivity(typeId, name)) {
+			byDay.set(
+				day,
+				entries.map((e) => {
+					const t = typeById(e.typeId, this.settings.mediaTypes);
+					const pos = t ? formatRange(t, e.position) : "";
+					return `${e.time}  ${t ? t.emoji : "•"} ${e.name}${pos ? " " + pos : ""}`;
+				})
+			);
+		}
+		return { latest, byDay };
+	}
+
+	/** Pick a series and stamp it complete: start = its earliest dogear, end = today. */
+	private markComplete(): void {
+		const known = this.index.getKnownNames();
+		if (known.length === 0) {
+			new Notice("Log a dogear first — there's nothing to complete yet.");
+			return;
+		}
+		const enabled = this.settings.mediaTypes.filter((t) => t.enabled);
+		new SeriesSuggestModal(this.app, known, enabled, (choice) => void this.recordCompletion(choice)).open();
+	}
+
+	private async recordCompletion(choice: SeriesChoice): Promise<void> {
+		const type = typeById(choice.typeId, this.settings.mediaTypes);
+		if (!type) {
+			new Notice("That media type is no longer available.");
+			return;
+		}
+		const activity = this.index.getSeriesActivity(type.id, choice.name);
+		let startDate: string | null = null;
+		for (const day of activity.keys()) if (startDate === null || day < startDate) startDate = day;
+		if (!startDate) {
+			new Notice(`No dogears found for ${choice.name}.`);
+			return;
+		}
+		const endDate = window.moment().format("YYYY-MM-DD");
+		this.settings.completions[seriesKey(type.id, choice.name)] = {
+			typeId: type.id,
+			name: choice.name,
+			startDate,
+			endDate,
+		};
+		await this.saveSettings();
+		new Notice(`Marked ${choice.name} complete (${startDate} → ${endDate}).`);
 	}
 
 	private onSeriesChosen(choice: SeriesChoice): void {
@@ -125,7 +206,9 @@ export default class DigitalDogearPlugin extends Plugin {
 			suggested,
 			startToken: suggested,
 			inclusiveDefault: type.inclusiveByDefault,
-			onSubmit: (value, inclusive) => void this.performInsert(type, choice.name, value, pointer, inclusive),
+			outOfOrderMarker: this.settings.warningEmoji,
+			onSubmit: (value, inclusive, outOfOrderIntended) =>
+				void this.performInsert(type, choice.name, value, pointer, inclusive, outOfOrderIntended),
 		}).open();
 	}
 
@@ -134,7 +217,8 @@ export default class DigitalDogearPlugin extends Plugin {
 		name: string,
 		rawEntryText: string,
 		pointerAtChoiceTime: PointerEntry | undefined,
-		inclusive: boolean
+		inclusive: boolean,
+		outOfOrderIntended: boolean
 	): Promise<void> {
 		const settings = this.settings;
 		const spec = resolveEntrySpec(type, rawEntryText, pointerAtChoiceTime, inclusive);
@@ -190,8 +274,13 @@ export default class DigitalDogearPlugin extends Plugin {
 			if (delta >= 0 && delta <= settings.gapThresholdMinutes) chain = true;
 		}
 
+		// An out-of-order span stamps the marker UNLESS the user declared the jump
+		// deliberate up front (the modal's "adding out of order (intended)" checkbox).
 		const globalPointer = this.index.getPointer(type.id, name);
-		const warn = settings.sequenceWarningEnabled && isSequenceBreak(globalPointer, spec.start);
+		const warn =
+			settings.sequenceWarningEnabled &&
+			!outOfOrderIntended &&
+			isSequenceBreak(globalPointer, spec.start);
 
 		const entryTime = chain && matchingLine ? matchingLine.parsed.time : nowTime;
 		let insertedLineNumber: number;

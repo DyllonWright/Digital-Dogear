@@ -32,6 +32,10 @@ function compareEntries(a: PointerEntry, b: PointerEntry): number {
 export class DogearIndex {
 	private perFile = new Map<string, Map<string, PointerEntry>>();
 	private pointers = new Map<string, PointerEntry>();
+	// Every dogear entry per file, uncollapsed — the pointer map keeps one row per
+	// series, but the calendar heatmap and the picker's activity squares need the
+	// full per-day history (multiple series, multiple sittings) to count and list.
+	private perFileEntries = new Map<string, PointerEntry[]>();
 
 	constructor(
 		private app: App,
@@ -40,6 +44,7 @@ export class DogearIndex {
 
 	async rebuildAll(): Promise<void> {
 		this.perFile.clear();
+		this.perFileEntries.clear();
 		const files = this.app.vault.getMarkdownFiles();
 		for (const file of files) {
 			await this.scanFile(file);
@@ -54,6 +59,7 @@ export class DogearIndex {
 
 	removeFile(filePath: string): void {
 		this.perFile.delete(filePath);
+		this.perFileEntries.delete(filePath);
 		this.recomputeGlobal();
 	}
 
@@ -96,6 +102,7 @@ export class DogearIndex {
 		const date = this.resolveFileDate(file);
 
 		const bestPerSeries = new Map<string, PointerEntry>();
+		const allEntries: PointerEntry[] = [];
 		for (const { lineNumber, parsed } of found) {
 			const lastItem = parsed.items[parsed.items.length - 1];
 			const entry: PointerEntry = {
@@ -108,6 +115,7 @@ export class DogearIndex {
 				filePath: file.path,
 				lineNumber,
 			};
+			allEntries.push(entry);
 			const key = seriesKey(parsed.typeId, parsed.name);
 			const existing = bestPerSeries.get(key);
 			if (!existing || compareEntries(entry, existing) > 0) {
@@ -117,9 +125,62 @@ export class DogearIndex {
 
 		if (bestPerSeries.size > 0) {
 			this.perFile.set(file.path, bestPerSeries);
+			this.perFileEntries.set(file.path, allEntries);
 		} else {
 			this.perFile.delete(file.path);
+			this.perFileEntries.delete(file.path);
 		}
+	}
+
+	/** Every dogear entry across the vault, grouped by ISO day (calendar heatmap). */
+	getActivityByDay(): Map<string, PointerEntry[]> {
+		const byDay = new Map<string, PointerEntry[]>();
+		for (const list of this.perFileEntries.values()) {
+			for (const e of list) {
+				const arr = byDay.get(e.date);
+				if (arr) arr.push(e);
+				else byDay.set(e.date, [e]);
+			}
+		}
+		return byDay;
+	}
+
+	/** One series' entries grouped by ISO day (picker squares, per-content heatmap). */
+	getSeriesActivity(typeId: string, name: string): Map<string, PointerEntry[]> {
+		const wanted = seriesKey(typeId, name);
+		const byDay = new Map<string, PointerEntry[]>();
+		for (const list of this.perFileEntries.values()) {
+			for (const e of list) {
+				if (seriesKey(e.typeId, e.name) !== wanted) continue;
+				const arr = byDay.get(e.date);
+				if (arr) arr.push(e);
+				else byDay.set(e.date, [e]);
+			}
+		}
+		return byDay;
+	}
+
+	/** One series by name alone (a `series: [[Name]]` block), grouped by ISO day.
+	 *  Name is the identity a reader types; the type resolves from the entries. */
+	getSeriesActivityByName(name: string): Map<string, PointerEntry[]> {
+		const wanted = name.trim().toLowerCase();
+		const byDay = new Map<string, PointerEntry[]>();
+		for (const list of this.perFileEntries.values()) {
+			for (const e of list) {
+				if (e.name.trim().toLowerCase() !== wanted) continue;
+				const arr = byDay.get(e.date);
+				if (arr) arr.push(e);
+				else byDay.set(e.date, [e]);
+			}
+		}
+		return byDay;
+	}
+
+	/** Flat list of every dogear entry across the vault (completed-view scans). */
+	getAllActivityEntries(): PointerEntry[] {
+		const out: PointerEntry[] = [];
+		for (const list of this.perFileEntries.values()) out.push(...list);
+		return out;
 	}
 
 	private recomputeGlobal(): void {

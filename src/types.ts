@@ -1,4 +1,5 @@
 import { BUILTIN_MEDIA_TYPES, cloneMediaTypes } from "./mediaTypes";
+import type { CompletionRecord } from "./completion";
 
 export type GrammarFamily = "linear" | "hierarchical";
 
@@ -62,17 +63,20 @@ export interface DigitalDogearSettings {
 	mediaTypes: MediaType[];
 	/** prefix new lines with "- " (a markdown bullet). Off => bare "HH:MM …". */
 	writeBullet: boolean;
+	/** completed contents keyed by seriesKey (`typeId:name`) — start→end lifetime. */
+	completions: Record<string, CompletionRecord>;
 }
 
 export const DEFAULT_SETTINGS: DigitalDogearSettings = {
 	gapThresholdMinutes: 120,
 	sequenceWarningEnabled: true,
-	warningEmoji: "🟡", // 🟡
+	warningEmoji: "⛓️‍💥", // broken-chain: an out-of-order (sequence-break) entry
 	insertTarget: "cursor",
 	// loadSettings() always reassigns this to a fresh clone (or the loaded array),
 	// so DEFAULT's array is never handed to a live, mutated settings object.
 	mediaTypes: cloneMediaTypes(BUILTIN_MEDIA_TYPES),
 	writeBullet: true,
+	completions: {},
 };
 
 export interface DogearChainItem {

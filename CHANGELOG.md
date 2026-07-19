@@ -3,6 +3,35 @@
 All notable changes to Digital Dogear get recorded here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] — v0.3.0
+
+The "see your reading, not just record it" release: a native calendar, an
+at-a-glance picker, and completion tracking.
+
+### Added
+
+- **Native calendar / heatmap code-block** — a `dd` (alias `digital-dogear`)
+  fence renders a GitHub-style contribution heatmap with no Dataview dependency.
+  `range: month | year | all`; hover a day to list that day's entries (series +
+  position). Ported from the Dataview prototype, mirroring the sibling Lookback
+  plugin's code-block processor.
+- **At-a-glance series picker** — each known series in the picker now shows its
+  latest position inline plus a strip of recent-activity squares (filled on days
+  it was logged); hover a square to list that day's entries.
+- **Completion tracking** — a **Mark content complete** command records a series'
+  start (earliest dogear) and end (today) in `data.json`. A `view: completed`
+  block lists every finished content — start, end, duration, reached position —
+  filterable by `type:`. A `series: [[Name]]` block shows one title's lifetime
+  line and its own scoped heatmap.
+- **Out-of-order intent, declared up front** — the log modal adds an *"Adding out
+  of order (intended)"* checkbox. Checked, a deliberate jump lands clean; left
+  unchecked, an undeclared skip/repeat/backward step still earns the marker.
+
+### Changed
+
+- The out-of-order marker now defaults to **⛓️‍💥** (a broken chain — a literal
+  sequence break) instead of 🟡. Still editable in settings.
+
 ## [0.2.0] — 2026-07-19
 
 The release that generalizes the two hardcoded kinds (show, book) into a

@@ -1,5 +1,8 @@
 import { App, SuggestModal, prepareFuzzySearch } from "obsidian";
+import { addDays } from "./heatmap";
 import { MediaType } from "./types";
+
+declare const window: Window & { moment: (...args: unknown[]) => { format(fmt: string): string } };
 
 export interface SeriesChoice {
 	name: string;
@@ -7,12 +10,24 @@ export interface SeriesChoice {
 	isNew: boolean;
 }
 
+/** At-a-glance data for one known series, resolved lazily as a row renders. */
+export interface SeriesGlance {
+	/** latest logged position token ("p89", "S02E01"), or null if unknown */
+	latest: string | null;
+	/** ISO day => one tooltip line per that day's entry, for the activity squares */
+	byDay: Map<string, string[]>;
+}
+
+/** How many trailing days of activity squares the picker shows per series. */
+const GLANCE_DAYS = 14;
+
 export class SeriesSuggestModal extends SuggestModal<SeriesChoice> {
 	constructor(
 		app: App,
 		private known: { name: string; typeId: string }[],
 		private enabledTypes: MediaType[],
-		private onChoose: (choice: SeriesChoice) => void
+		private onChoose: (choice: SeriesChoice) => void,
+		private glanceOf?: (typeId: string, name: string) => SeriesGlance
 	) {
 		super(app);
 		this.setPlaceholder("Series, book, podcast… name");
@@ -49,7 +64,32 @@ export class SeriesSuggestModal extends SuggestModal<SeriesChoice> {
 			el.createEl("div", { text: `+ New ${type?.label ?? "entry"} (${emoji}): ${choice.name}` });
 			return;
 		}
-		el.createEl("div", { text: `${emoji} ${choice.name}` });
+
+		const glance = this.glanceOf?.(choice.typeId, choice.name);
+		const row = el.createDiv({ cls: "dogear-suggest-row" });
+		const label = row.createDiv({ cls: "dogear-suggest-label" });
+		label.createSpan({ text: `${emoji} ${choice.name}` });
+		if (glance?.latest) label.createSpan({ cls: "dogear-suggest-pos", text: glance.latest });
+
+		if (glance) this.renderActivityStrip(row, glance.byDay);
+	}
+
+	/** A short run of trailing days: filled when this series was logged that day,
+	 *  unfilled otherwise; each square's hover lists that day's entries. */
+	private renderActivityStrip(row: HTMLElement, byDay: Map<string, string[]>): void {
+		const strip = row.createDiv({ cls: "dogear-suggest-activity" });
+		const today = window.moment().format("YYYY-MM-DD");
+		for (let i = GLANCE_DAYS - 1; i >= 0; i--) {
+			const day = addDays(today, -i);
+			const entries = byDay.get(day);
+			const box = strip.createDiv({ cls: "dogear-suggest-sq" });
+			if (entries && entries.length) {
+				box.addClass("dogear-suggest-sq--on");
+				box.setAttr("title", `${day}\n${entries.join("\n")}`);
+			} else {
+				box.setAttr("title", `${day}: —`);
+			}
+		}
 	}
 
 	onChooseSuggestion(choice: SeriesChoice): void {

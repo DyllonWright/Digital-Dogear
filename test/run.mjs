@@ -26,7 +26,13 @@ const {
 	parseDogearLine, buildNewDogearLine, buildRolledLine, isSequenceBreak,
 	resolveEntrySpec, suggestedNextToken,
 	DogearIndex, DEFAULT_SETTINGS,
+	addDays, dayOfWeek, daysBetween, bucket, rangeStartISO, buildHeatGrid, parseHeatConfig,
+	durationDays, formatDuration, sortCompletions, filterCompletionsByType,
+	renderDogearBlock,
 } = C;
+
+// calendarBlock reads window.moment for "today"; give it a fixed Sunday.
+globalThis.window = { moment: () => ({ format: () => "2026-07-19" }) };
 
 let passed = 0, failed = 0;
 function ok(name, fn) {
@@ -268,6 +274,158 @@ ok("inclusive works for opted-in episodes (binge catch-up)", () => {
 ok("inclusive can't expand backward or across a major", () => {
 	assert.deepEqual(resolveEntrySpec(book, "p50", ptr([88]), true), { start: [50], end: [50] });
 	assert.deepEqual(resolveEntrySpec(show, "S02E01", ptr([1, 10]), true), { start: [2, 1], end: [2, 1] });
+});
+
+// --- heatmap core (calendar block math) ---
+ok("addDays / dayOfWeek / daysBetween across month + year bounds", () => {
+	assert.equal(addDays("2026-07-19", 1), "2026-07-20");
+	assert.equal(addDays("2026-07-31", 1), "2026-08-01");
+	assert.equal(addDays("2026-01-01", -1), "2025-12-31");
+	assert.equal(dayOfWeek("2026-07-19"), 0); // a Sunday
+	assert.equal(dayOfWeek("2026-07-20"), 1);
+	assert.equal(daysBetween("2026-07-01", "2026-07-19"), 18);
+	assert.equal(daysBetween("2026-07-19", "2026-07-01"), -18);
+});
+ok("bucket thresholds 0/1-2/3-4/5-6/7+", () => {
+	assert.deepEqual([0, 1, 2, 4, 6, 7, 20].map(bucket), [0, 1, 1, 2, 3, 4, 4]);
+});
+ok("rangeStartISO per range", () => {
+	assert.equal(rangeStartISO("2026-07-19", "month", null), "2026-06-14"); // 5 weeks back
+	assert.equal(rangeStartISO("2026-07-19", "year", null), "2025-07-20");  // 52 weeks back
+	assert.equal(rangeStartISO("2026-07-19", "all", "2026-01-05"), "2026-01-05");
+	assert.equal(rangeStartISO("2026-07-19", "all", null), "2026-07-19");   // no data => today
+});
+ok("buildHeatGrid: 7-row columns, Sunday-snapped start, future blanks, total", () => {
+	const counts = new Map([["2026-07-17", 3], ["2026-07-19", 1], ["2099-01-01", 9]]);
+	const g = buildHeatGrid(counts, "2026-07-19", "month"); // today is a Sunday
+	assert.ok(g.weeks.every((col) => col.length === 7));
+	assert.equal(dayOfWeek(g.startISO), 0);              // snapped to Sunday
+	assert.equal(g.endISO, "2026-07-19");
+	// last column: today (Sun) is the only real cell; Mon..Sat are future blanks (-1)
+	const lastCol = g.weeks[g.weeks.length - 1];
+	assert.equal(lastCol[0].key, "2026-07-19");
+	assert.equal(lastCol[0].n, 1);
+	assert.equal(lastCol[1].n, -1);
+	assert.equal(g.total, 4); // 3 + 1; the far-future 9 sits past today, uncounted
+});
+ok("parseHeatConfig defaults + overrides", () => {
+	assert.deepEqual(parseHeatConfig(""), { range: "month", view: "activity" });
+	assert.deepEqual(parseHeatConfig("range: year"), { range: "year", view: "activity" });
+	assert.deepEqual(parseHeatConfig("range: bogus"), { range: "month", view: "activity" }); // guarded
+	const c = parseHeatConfig("view: completed\ntype: Book\nseries: [[Dune]]");
+	assert.equal(c.view, "completed");
+	assert.equal(c.type, "book");
+	assert.equal(c.series, "Dune");
+});
+
+// --- completion core (lifetime + all-completed views) ---
+ok("durationDays inclusive + reversed guard", () => {
+	assert.equal(durationDays("2026-07-01", "2026-07-01"), 1);
+	assert.equal(durationDays("2026-07-01", "2026-07-19"), 19);
+	assert.equal(durationDays("2026-07-19", "2026-07-01"), 1); // reversed clamps to 1
+});
+ok("formatDuration buckets", () => {
+	assert.equal(formatDuration(1), "1 day");
+	assert.equal(formatDuration(5), "5 days");
+	assert.equal(formatDuration(21), "3 weeks");
+	assert.equal(formatDuration(90), "3 months");
+	assert.equal(formatDuration(730), "2.0 years");
+});
+ok("sortCompletions newest-first + filterCompletionsByType", () => {
+	const recs = [
+		{ typeId: "book", name: "Dune", startDate: "2026-01-01", endDate: "2026-03-01" },
+		{ typeId: "show", name: "The Bear", startDate: "2026-02-01", endDate: "2026-07-01" },
+		{ typeId: "book", name: "Neuromancer", startDate: "2026-05-01", endDate: "2026-07-01" },
+	];
+	assert.deepEqual(sortCompletions(recs).map((r) => r.name), ["Neuromancer", "The Bear", "Dune"]);
+	assert.deepEqual(filterCompletionsByType(recs, "book").map((r) => r.name), ["Dune", "Neuromancer"]);
+	assert.equal(filterCompletionsByType(recs, undefined).length, 3);
+});
+
+// --- calendar block render smoke test (headless DOM mock) ---
+// A minimal stand-in for Obsidian's augmented HTMLElement, enough to catch a
+// bad method call or undefined access in the render path without a live vault.
+class MockEl {
+	constructor(tag = "div") {
+		this.tag = tag; this.children = []; this.style = {}; this.attrs = {};
+		this.classes = new Set(); this.text = "";
+	}
+	_child(tag, o = {}) {
+		const c = new MockEl(tag);
+		if (o.cls) c.classes.add(o.cls);
+		if (o.text != null) c.text = o.text;
+		this.children.push(c);
+		return c;
+	}
+	createDiv(o) { return this._child("div", o); }
+	createSpan(o) { return this._child("span", o); }
+	createEl(tag, o) { return this._child(tag, o); }
+	addClass(c) { this.classes.add(c); return this; }
+	setAttr(k, v) { this.attrs[k] = v; return this; }
+}
+function countClass(el, cls, acc = { n: 0 }) {
+	if (el.classes.has(cls)) acc.n++;
+	for (const c of el.children) countClass(c, cls, acc);
+	return acc.n;
+}
+function mkActivityEntry(name, typeId, end, date, time) {
+	return { name, typeId, position: { start: end, end }, date, time, lastLoggedAt: 0, filePath: "f.md", lineNumber: 0 };
+}
+const fakeIndex = {
+	_all: new Map([
+		["2026-07-17", [mkActivityEntry("Dune", "book", [89], "2026-07-17", "10:00"), mkActivityEntry("The Bear", "show", [1, 2], "2026-07-17", "21:00")]],
+		["2026-07-19", [mkActivityEntry("Dune", "book", [120], "2026-07-19", "09:00")]],
+	]),
+	getActivityByDay() { return this._all; },
+	getSeriesActivity(typeId, name) {
+		const out = new Map();
+		for (const [day, es] of this._all) {
+			const kept = es.filter((e) => e.typeId === typeId && e.name === name);
+			if (kept.length) out.set(day, kept);
+		}
+		return out;
+	},
+	getSeriesActivityByName(name) {
+		const out = new Map();
+		for (const [day, es] of this._all) {
+			const kept = es.filter((e) => e.name === name);
+			if (kept.length) out.set(day, kept);
+		}
+		return out;
+	},
+	getPointer(typeId, name) {
+		let best;
+		for (const es of this._all.values()) for (const e of es) if (e.typeId === typeId && e.name === name) best = e;
+		return best;
+	},
+};
+const blockSettings = () => ({
+	...mkSettings(),
+	completions: { "book:dune": { typeId: "book", name: "Dune", startDate: "2026-07-10", endDate: "2026-07-19" } },
+});
+
+ok("renderDogearBlock activity view paints a grid + legend", () => {
+	const el = new MockEl();
+	renderDogearBlock(el, parseHeatConfig("range: month"), fakeIndex, blockSettings());
+	// 5-week month window snapped to weeks => at least 6 columns * 7 = 42 cells, plus 5 legend swatches
+	assert.ok(countClass(el, "dogear-heatmap-cell") >= 42 + 5);
+	assert.ok(el.classes.has("dogear-heatmap"));
+});
+ok("renderDogearBlock completed view lists a table row", () => {
+	const el = new MockEl();
+	renderDogearBlock(el, parseHeatConfig("view: completed"), fakeIndex, blockSettings());
+	assert.equal(countClass(el, "dogear-completed-table"), 1);
+});
+ok("renderDogearBlock series view shows lifetime + heatmap", () => {
+	const el = new MockEl();
+	renderDogearBlock(el, parseHeatConfig("series: [[Dune]]\nrange: all"), fakeIndex, blockSettings());
+	assert.equal(countClass(el, "dogear-series-lifetime"), 1);
+	assert.ok(countClass(el, "dogear-heatmap-cell") > 0);
+});
+ok("renderDogearBlock series view handles an unknown series", () => {
+	const el = new MockEl();
+	renderDogearBlock(el, parseHeatConfig("series: [[Nonexistent]]"), fakeIndex, blockSettings());
+	assert.equal(countClass(el, "dogear-heatmap-empty"), 1);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

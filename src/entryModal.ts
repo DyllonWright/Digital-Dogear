@@ -7,12 +7,15 @@ export interface EntryModalOptions {
 	/** the "from" position shown on the inclusive toggle label */
 	startToken: string;
 	inclusiveDefault: boolean;
-	onSubmit: (value: string, inclusive: boolean) => void;
+	/** the marker stamped on an out-of-order entry, shown on that checkbox's label */
+	outOfOrderMarker: string;
+	onSubmit: (value: string, inclusive: boolean, outOfOrderIntended: boolean) => void;
 }
 
 export class EntryInputModal extends Modal {
 	private inputEl!: HTMLInputElement;
 	private inclusive: boolean;
+	private outOfOrderIntended = false;
 
 	constructor(app: App, private opts: EntryModalOptions) {
 		super(app);
@@ -31,6 +34,20 @@ export class EntryInputModal extends Modal {
 				evt.preventDefault();
 				this.submit();
 			}
+		});
+
+		// declare intent UP FRONT: "yes, I know this jumps around — don't flag it".
+		// checked => suppress the out-of-order marker even when the span breaks sequence.
+		const oooRow = contentEl.createDiv({ cls: "dogear-inclusive-row" });
+		const oooCheckbox = oooRow.createEl("input", { type: "checkbox" });
+		oooCheckbox.checked = this.outOfOrderIntended;
+		oooCheckbox.id = "dogear-out-of-order";
+		const oooLabel = oooRow.createEl("label", {
+			text: ` Adding out of order (intended) — no ${this.opts.outOfOrderMarker}`,
+		});
+		oooLabel.htmlFor = "dogear-out-of-order";
+		oooCheckbox.addEventListener("change", () => {
+			this.outOfOrderIntended = oooCheckbox.checked;
 		});
 
 		// progressive disclosure: one click switches between "one at a time" and
@@ -63,6 +80,6 @@ export class EntryInputModal extends Modal {
 		const value = this.inputEl.value.trim();
 		if (!value) return;
 		this.close();
-		this.opts.onSubmit(value, this.inclusive);
+		this.opts.onSubmit(value, this.inclusive, this.outOfOrderIntended);
 	}
 }

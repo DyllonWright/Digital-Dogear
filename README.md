@@ -26,11 +26,11 @@ flowchart TD
     C -->|yes| R{"Contiguous with the last token?"}
     R -->|yes| ROLL["Roll into the range<br/>S01E01 + E02 → S01E01-E02"]
     R -->|no| APP["Append a comma token<br/>S01E01-E03, E07"]
-    NEW --> W{"Sequence break?<br/>(skip / repeat / backward,<br/>same season)"}
+    NEW --> W{"Out of order?<br/>(skip / repeat / backward,<br/>same season)"}
     ROLL --> W
     APP --> W
-    W -->|yes| MARK(["Append the 🟡 marker"])
-    W -->|no| DONE(["Line written · pointer advanced"])
+    W -->|"yes · not declared"| MARK(["Append the ⛓️‍💥 marker"])
+    W -->|"no · or declared up front"| DONE(["Line written · pointer advanced"])
     MARK --> DONE
 ```
 
@@ -47,10 +47,10 @@ flowchart LR
     subgraph later["Next week, skip ahead"]
         J["S01E07"]
     end
-    J --> WARN(["S01E01-E03, E07 🟡<br/>the gap gets flagged"])
+    J --> WARN(["S01E01-E03, E07 ⛓️‍💥<br/>the gap gets flagged"])
 ```
 
-Log three episodes across one evening — each within the session-gap window of the last — and they merge into `S01E01-E03` rather than piling up as `S01E01, E02, E03`. Come back next week and jump to `S01E07`, and the line becomes `S01E01-E03, E07` with a 🟡 so the skip stays visible. Cross into a new season (`S01E10` then `S02E01`) and it never flags — a finale into a premiere reads as normal, not as a break.
+Log three episodes across one evening — each within the session-gap window of the last — and they merge into `S01E01-E03` rather than piling up as `S01E01, E02, E03`. Come back next week and jump to `S01E07`, and the line becomes `S01E01-E03, E07` with a ⛓️‍💥 (a broken chain) so the skip stays visible. Cross into a new season (`S01E10` then `S02E01`) and it never flags — a finale into a premiere reads as normal, not as a break.
 
 Run `npm run demo` to regenerate [docs/demo.md](docs/demo.md) and [docs/demo.html](docs/demo.html) — every built-in type across every behavior, rendered by the real builders.
 
@@ -82,28 +82,61 @@ Nobody reads page 88 in isolation; you read up *to* page 88. So linear types (pa
 
 The log modal shows an **Inclusive range (from …)** toggle, so any entry can flip either way: opt a book out for a single dogeared page, or opt a show in to catch up a binge (`S01E03` → log `S01E06` inclusive → `S01E04-E06`). Type an explicit range like `p50-90` and it always wins, toggle or not. Each type's default lives in settings.
 
+### Declaring an out-of-order jump
+
+Sometimes you skip on purpose — a re-read, a favorite episode, a chapter out of sequence. The log modal shows an **Adding out of order (intended)** checkbox up front. Leave it unchecked and any skip, repeat, or backward step within a season earns the ⛓️‍💥 marker, so an accidental jump stays visible. Check it and the plugin trusts the jump: the line lands clean, no marker. You declare the intent before you log, rather than scrubbing a surprise afterward.
+
+### Same page twice? It merges, not doubles
+
+Log `p89`, then later log `p89-1000` for the same book in the same sitting, and the line reads `p89-1000` — one clean span — not `p89, p89-1000`. Any overlapping or touching re-entry folds into the widest range that covers both; only a genuine forward gap keeps a separate comma token.
+
+## Calendar — your logging as squares
+
+Drop a `dd` (or `digital-dogear`) code block into any note for a native GitHub-style contribution heatmap — one square per day, darker for more dogears, and **hover a day to list that day's entries** (series and position, not just a count). No Dataview needed.
+
+````markdown
+```dd
+range: month
+```
+````
+
+- **`range: month | year | all`** — the window, defaulting to the past month "like a calendar".
+- **`type: book`** — scope the heatmap to one media type.
+- **`view: completed`** — a table of every completed content (see below), which **`type:`** also filters.
+- **`series: [[Dune]]`** — one content's own commit pattern: its latest position, its lifetime if you finished it, and a heatmap scoped to just that title.
+
+The **Insert dogear calendar block** command drops a starter block at your cursor. A [Dataview](https://github.com/blacksmithgu/obsidian-dataview) equivalent still lives in [docs/dataview-heatmap.md](docs/dataview-heatmap.md) if you prefer to drive it from a query.
+
+## Completion — start to finish
+
+Finishing a book earns nothing by default; a tracker should make the arc visible. Run **Mark content complete**, pick a series, and the plugin records its **start** (the earliest dogear it can find) and **end** (today) in its own `data.json` — the lines in your notes stay clean.
+
+A `view: completed` block then lists everything you finished — start, end, how long it took, where you reached — filterable by type. A `series: [[…]]` block shows one title's lifetime line (`✅ 2026-07-10 → 2026-07-19 · 9 days`) above its personal heatmap. The corner remembers the whole journey, not just where you stopped.
+
 ## Commands
 
 - **Log dogear** — the whole flow above; also on the bookmark ribbon icon.
 - **Dogear status** — a table of every series and where you stopped.
+- **Mark content complete** — record a series' start→end lifetime.
+- **Insert dogear calendar block** — drop a `dd` heatmap block at the cursor.
 
 ## Settings
 
 - **Session gap threshold** — how many minutes count as "the same sitting" for chaining and range-rolling.
-- **Sequence-break warnings** — the 🟡 marker on a skip, repeat, or backward step within a season.
-- **Sequence-break emoji** and **Insert target** (cursor or daily note).
+- **Sequence-break warnings** — the ⛓️‍💥 marker on an undeclared skip, repeat, or backward step within a season.
+- **Sequence-break emoji** (defaults to ⛓️‍💥, a broken chain) and **Insert target** (cursor or daily note).
 - **Prefix lines with a bullet** — on writes `- 21:14 📺 …`; off writes a bare `21:14 📺 …` for timestamp-first journals. Either form parses.
 - **Media types** — per-type emoji, label, inclusive-by-default, and enable toggle.
 
 ## Hotkey
 
-Both commands bind to a hotkey through Obsidian's own **Settings → Hotkeys**: search "Digital Dogear", click the ⊕ next to **Log dogear**, and press your combo.
+Every command binds to a hotkey through Obsidian's own **Settings → Hotkeys**: search "Digital Dogear", click the ⊕ next to **Log dogear**, and press your combo.
 
 A good unused, easy-to-recall choice: **`Ctrl/Cmd + Shift + D`** — *D* for dogear, and Obsidian ships nothing on it by default. The Hotkeys panel flags a conflict if another plugin already claimed it; if so, `Ctrl/Cmd + Shift + K` (booKmarK) also sits free. Bind **Dogear status** to the same chord with `Alt` added if you want it one keystroke away too.
 
 ## History
 
-Want the GitHub-style year-in-squares view of your logging? [docs/dataview-heatmap.md](docs/dataview-heatmap.md) has a drop-in [Dataview](https://github.com/blacksmithgu/obsidian-dataview) block — one square per day, darker for more dogears, tooltips per day. It reads your lines structurally, so bulletless entries and custom emoji both count.
+[CHANGELOG.md](CHANGELOG.md) tracks what changed across releases. For the year-in-squares view of your own logging, see [Calendar](#calendar--your-logging-as-squares) above — native now, with the [Dataview](https://github.com/blacksmithgu/obsidian-dataview) variant kept in [docs/dataview-heatmap.md](docs/dataview-heatmap.md) as an alternative.
 
 ## Rules of the game
 
