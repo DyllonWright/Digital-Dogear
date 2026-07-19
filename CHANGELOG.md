@@ -3,12 +3,21 @@
 All notable changes to Digital Dogear get recorded here. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — v0.3.0
+## [1.0.0] — 2026-07-19
 
-The "see your reading, not just record it" release: a native calendar, an
-at-a-glance picker, and completion tracking.
+First public release. It folds in the media-type registry and ranges from the
+0.2.0 development milestone (below) and adds the "see your reading, not just record
+it" layer: a native calendar, an at-a-glance picker, completion tracking, and a
+redesigned log modal.
 
 ### Added
+
+- **Redesigned log modal** — a media-type emoji chip + series-name header, a
+  prominent position input with a "previous {unit} {token} │ next up {token} ·
+  auto" hint, progressive-disclosure options (out-of-order intent + inclusive
+  range, collapsed until a jump makes them relevant), and this series' own
+  GitHub-style history heatmap with 7d/30d/90d/180d/1y range presets that land
+  on the most recent day.
 
 - **Native calendar / heatmap code-block** — a `dd` (alias `digital-dogear`)
   fence renders a GitHub-style contribution heatmap with no Dataview dependency.

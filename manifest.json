@@ -1,7 +1,7 @@
 {
 	"id": "digital-dogear",
 	"name": "Digital Dogear",
-	"version": "0.2.0",
+	"version": "1.0.0",
 	"minAppVersion": "1.4.0",
 	"description": "Track books, shows, podcasts, comics, and more with one-line 'dogear' entries in your notes — ranges, auto-rolling, and sequence-break warnings.",
 	"author": "",

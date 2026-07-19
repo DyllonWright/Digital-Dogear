@@ -36,6 +36,8 @@ flowchart TD
 
 Every position lives as a small tuple — a page becomes `[123]`, an episode becomes `[1, 6]` — so "the next one", "does this follow that", and "collapse these into a range" work identically whether you track pages or seasons. A media type only supplies its spelling (the `p`, the `S`/`E`, the `#`) and its emoji. That emoji tags the line: it marks the bullet as a dogear and says which type it belongs to.
 
+<p align="center"><img src="docs/img/log-modal.png" alt="The log-dogear modal: a media-type emoji chip and series name header, a large position input pre-filled with the next episode, a 'previous episode │ next up · auto' hint, collapsed Options, and the series' GitHub-style history heatmap with range presets" width="460"></p>
+
 ## A day in the life
 
 ```mermaid
@@ -99,6 +101,8 @@ Drop a `dd` (or `digital-dogear`) code block into any note for a native GitHub-s
 range: month
 ```
 ````
+
+<p align="center"><img src="docs/img/calendar.png" alt="A dd code block rendered as a year-long GitHub-style contribution heatmap titled 'Dogear activity', with a per-day-count legend from less to more" width="680"></p>
 
 - **`range: month | year | all`** — the window, defaulting to the past month "like a calendar".
 - **`type: book`** — scope the heatmap to one media type.
