@@ -250,8 +250,10 @@
 	border-bottom: 1px solid var(--background-modifier-border);
 }
 
-.dogear-input-error {
-	border-color: var(--text-error) !important;
+input.dogear-input-error,
+input.dogear-input-error:hover,
+input.dogear-input-error:focus {
+	border-color: var(--text-error);
 }
 
 /* --- calendar / heatmap code-block (dd, digital-dogear) --- */

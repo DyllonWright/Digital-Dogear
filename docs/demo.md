@@ -11,13 +11,13 @@
 - 21:00 🔖 [[Dune]] p1-3, p7 🟡          <!-- sequence break -->
 ```
 
-## 📺 show — episode (The Bear)
+## 📺 show — episode (Frasier)
 
 ```markdown
-- 20:00 📺 [[The Bear]] S01E01          <!-- single entry -->
-- 20:05 📺 [[The Bear]] S01E01-E05          <!-- range entry -->
-- 21:00 📺 [[The Bear]] S01E01-E03          <!-- auto-roll (3 sittings) -->
-- 21:00 📺 [[The Bear]] S01E01-E03, E07 🟡          <!-- sequence break -->
+- 20:00 📺 [[Frasier]] S01E01          <!-- single entry -->
+- 20:05 📺 [[Frasier]] S01E01-E05          <!-- range entry -->
+- 21:00 📺 [[Frasier]] S01E01-E03          <!-- auto-roll (3 sittings) -->
+- 21:00 📺 [[Frasier]] S01E01-E03, E07 🟡          <!-- sequence break -->
 ```
 
 ## 🎙️ podcast — episode (Radiolab)

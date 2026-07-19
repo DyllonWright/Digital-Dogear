@@ -1,12 +1,89 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
-import { InsertTarget, MediaType } from "./types";
+import type { SettingDefinitionItem } from "obsidian";
+import { DEFAULT_SETTINGS, InsertTarget, MediaType } from "./types";
 import type DigitalDogearPlugin from "../main";
+
+const MEDIA_TYPES_DESC =
+	"Each type's emoji tags its lines. Changing an emoji stops old lines written with the previous one from resolving. Disable a type to hide it from the picker.";
 
 export class DigitalDogearSettingTab extends PluginSettingTab {
 	constructor(app: App, private plugin: DigitalDogearPlugin) {
 		super(app, plugin);
 	}
 
+	// Declarative definitions (Obsidian 1.13+): the framework renders these and
+	// indexes them for settings search. display() below covers older versions.
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		return [
+			{
+				name: "Session gap threshold (minutes)",
+				desc: "A dogear logged within this many minutes of the previous entry for the same series, in the same note, chains onto that line instead of starting a new one. Contiguous chained entries roll into a range.",
+				control: {
+					type: "number",
+					key: "gapThresholdMinutes",
+					min: 1,
+					step: 1,
+					defaultValue: DEFAULT_SETTINGS.gapThresholdMinutes,
+				},
+			},
+			{
+				name: "Sequence-break warnings",
+				desc: "Mark a line with a warning emoji when the logged position isn't exactly one past the previous entry (skip, repeat, or backwards). Crossing a season/module boundary never warns.",
+				control: { type: "toggle", key: "sequenceWarningEnabled" },
+			},
+			{
+				name: "Sequence-break emoji",
+				desc: "Marker appended to a line when a sequence break gets detected.",
+				control: {
+					type: "text",
+					key: "warningEmoji",
+					validate: (value: string) => (value.trim() ? undefined : "Enter a marker emoji."),
+				},
+			},
+			{
+				name: "Insert target",
+				desc: "Where the 'Log dogear' command writes new lines: at the cursor, or appended to today's daily note.",
+				control: {
+					type: "dropdown",
+					key: "insertTarget",
+					options: { "cursor": "Cursor position", "daily-note": "Today's daily note" },
+				},
+			},
+			{
+				name: "Prefix lines with a bullet",
+				desc: "On: write '- 21:14 📺 …'. Off: write a bare '21:14 📺 …' for timestamp-first journal logs. Both parse either way.",
+				control: { type: "toggle", key: "writeBullet" },
+			},
+			{
+				type: "group",
+				heading: "Media types",
+				items: [
+					{ name: "", desc: MEDIA_TYPES_DESC, searchable: false },
+					...this.plugin.settings.mediaTypes.map((type) => ({
+						name: type.id,
+						desc: this.grammarOf(type),
+						aliases: [type.label],
+						render: (setting: Setting) => {
+							this.renderTypeControls(setting, type);
+						},
+					})),
+				],
+			},
+		];
+	}
+
+	getControlValue(key: string): unknown {
+		return (this.plugin.settings as unknown as Record<string, unknown>)[key];
+	}
+
+	async setControlValue(key: string, value: unknown): Promise<void> {
+		const next = typeof value === "string" ? value.trim() : value;
+		(this.plugin.settings as unknown as Record<string, unknown>)[key] = next;
+		await this.plugin.saveSettings();
+	}
+
+	// Imperative fallback for Obsidian < 1.13.0. Newer versions render the
+	// definitions above and never call this.
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
@@ -66,7 +143,7 @@ export class DigitalDogearSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Prefix lines with a bullet")
-			.setDesc("On: write '- 21:14 📺 …'. Off: write a bare ' 21:14 📺 …' for timestamp-first journal logs. Both parse either way.")
+			.setDesc("On: write '- 21:14 📺 …'. Off: write a bare '21:14 📺 …' for timestamp-first journal logs. Both parse either way.")
 			.addToggle((toggle) =>
 				toggle.setValue(this.plugin.settings.writeBullet).onChange(async (value) => {
 					this.plugin.settings.writeBullet = value;
@@ -74,25 +151,22 @@ export class DigitalDogearSettingTab extends PluginSettingTab {
 				})
 			);
 
-		containerEl.createEl("h3", { text: "Media types" });
-		containerEl.createEl("p", {
-			text: "Each type's emoji tags its lines. Changing an emoji stops old lines written with the previous one from resolving. Disable a type to hide it from the picker.",
-			cls: "setting-item-description",
-		});
+		new Setting(containerEl).setName("Media types").setHeading();
+		containerEl.createEl("p", { text: MEDIA_TYPES_DESC, cls: "setting-item-description" });
 
 		for (const type of this.plugin.settings.mediaTypes) {
-			this.renderTypeRow(containerEl, type);
+			const setting = new Setting(containerEl).setName(type.id).setDesc(this.grammarOf(type));
+			this.renderTypeControls(setting, type);
 		}
 	}
 
-	private renderTypeRow(containerEl: HTMLElement, type: MediaType): void {
-		const grammar =
-			type.family === "hierarchical"
-				? `${type.affixes.major}##${type.affixes.minor}## (${type.label})`
-				: `${type.affixes.prefix}## (${type.label})`;
+	private grammarOf(type: MediaType): string {
+		return type.family === "hierarchical"
+			? `${type.affixes.major}##${type.affixes.minor}## (${type.label})`
+			: `${type.affixes.prefix}## (${type.label})`;
+	}
 
-		const setting = new Setting(containerEl).setName(type.id).setDesc(grammar);
-
+	private renderTypeControls(setting: Setting, type: MediaType): void {
 		setting.addText((text) =>
 			text
 				.setPlaceholder("emoji")

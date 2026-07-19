@@ -3,6 +3,32 @@
 All notable changes to Digital Dogear get recorded here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] — 2026-07-19
+
+Plugin-review compliance pass; no behavior changes to logging or parsing.
+
+### Added
+
+- **MIT LICENSE file** at the repo root (package.json already declared MIT).
+- **Declarative settings** — the settings tab now implements
+  `getSettingDefinitions()`, so its settings appear in Obsidian's settings
+  search on 1.13.0+. The imperative `display()` stays as a fallback for older
+  versions, with the "Media types" heading rendered via `setHeading()`.
+- **Author fields** filled in `manifest.json` and `package.json`.
+
+### Changed
+
+- esbuild config resolves Node built-ins from `node:module`'s
+  `builtinModules` instead of the `builtin-modules` package.
+- `createDiv` replaces `createEl("div", …)` in the calendar block and the
+  series picker.
+- tsconfig `lib` raised to ES2018 (matching the esbuild target), which types
+  `Object.values` properly in the completed-view renderer.
+- The settings error style overrides by selector specificity instead of
+  `!important`.
+- README: tighter prose, a per-type example list up front (Frasier, Berserk,
+  Dune, Saga, …), and a new epigraph.
+
 ## [1.0.0] — 2026-07-19
 
 First public release. It folds in the media-type registry and ranges from the

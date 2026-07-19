@@ -61,7 +61,7 @@ export class SeriesSuggestModal extends SuggestModal<SeriesChoice> {
 		const type = this.enabledTypes.find((t) => t.id === choice.typeId);
 		const emoji = type?.emoji ?? "•";
 		if (choice.isNew) {
-			el.createEl("div", { text: `+ New ${type?.label ?? "entry"} (${emoji}): ${choice.name}` });
+			el.createDiv({ text: `+ New ${type?.label ?? "entry"} (${emoji}): ${choice.name}` });
 			return;
 		}
 

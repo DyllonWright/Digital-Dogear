@@ -30,7 +30,7 @@ const settings = {
 const warn = "🟡";
 
 // A demo name per type so the sample reads naturally.
-const NAMES = { book: "Dune", show: "The Bear", podcast: "Radiolab", comic: "Saga",
+const NAMES = { book: "Dune", show: "Frasier", podcast: "Radiolab", comic: "Saga",
 	manga: "Berserk", audiobook: "Project Hail Mary", course: "CS50" };
 
 function pt(p) { return { start: p, end: p }; }

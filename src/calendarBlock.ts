@@ -102,7 +102,7 @@ function renderActivity(
 	const title = cfg.type
 		? `Dogear activity — ${cfg.type}`
 		: "Dogear activity";
-	el.createEl("div", { text: title, cls: "dogear-heatmap-title" });
+	el.createDiv({ text: title, cls: "dogear-heatmap-title" });
 	renderGrid(el, grid, cfg.type ? filterByType(byDay, cfg.type) : byDay, settings);
 	renderLegend(el, grid.total);
 }
@@ -122,9 +122,9 @@ function renderCompleted(
 	index: DogearIndex,
 	settings: DigitalDogearSettings
 ): void {
-	el.createEl("div", { text: "Completed", cls: "dogear-heatmap-title" });
-	const all = Object.values(settings.completions ?? {}) as CompletionRecord[];
-	const recs = sortCompletions(filterCompletionsByType(all, cfg.type));
+	el.createDiv({ text: "Completed", cls: "dogear-heatmap-title" });
+	const completions: Record<string, CompletionRecord> = settings.completions ?? {};
+	const recs = sortCompletions(filterCompletionsByType(Object.values(completions), cfg.type));
 	if (recs.length === 0) {
 		el.createDiv({ cls: "dogear-heatmap-empty", text: "Nothing marked complete yet." });
 		return;
@@ -160,7 +160,7 @@ function renderSeries(
 	const sample = firstEntry(byDay);
 	const type: MediaType | undefined = sample ? typeById(sample.typeId, settings.mediaTypes) : undefined;
 
-	el.createEl("div", { text: `${type ? type.emoji + " " : ""}${name}`, cls: "dogear-heatmap-title" });
+	el.createDiv({ text: `${type ? type.emoji + " " : ""}${name}`, cls: "dogear-heatmap-title" });
 
 	if (!sample || !type) {
 		el.createDiv({ cls: "dogear-heatmap-empty", text: `No dogears found for ${name}.` });

@@ -1,10 +1,10 @@
 {
 	"id": "digital-dogear",
 	"name": "Digital Dogear",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"minAppVersion": "1.4.0",
 	"description": "Track books, shows, podcasts, comics, and more with one-line 'dogear' entries in your notes — ranges, auto-rolling, and sequence-break warnings.",
-	"author": "",
-	"authorUrl": "",
+	"author": "Dyllon Wright",
+	"authorUrl": "https://github.com/DyllonWright",
 	"isDesktopOnly": false
 }
