@@ -65,8 +65,12 @@ export function bucket(n: number): number {
 	return n <= 0 ? 0 : n <= 2 ? 1 : n <= 4 ? 2 : n <= 6 ? 3 : 4;
 }
 
+/** A window: a named preset, or a raw number of days back from today. */
+export type HeatSpan = HeatRange | number;
+
 /** The first day the grid should cover, before snapping to a week boundary. */
-export function rangeStartISO(todayISO: string, range: HeatRange, earliestISO: string | null): string {
+export function rangeStartISO(todayISO: string, range: HeatSpan, earliestISO: string | null): string {
+	if (typeof range === "number") return addDays(todayISO, -range);
 	if (range === "all") return earliestISO ?? todayISO;
 	const weeks = range === "year" ? 52 : 5; // month => a compact ~6-week strip
 	return addDays(todayISO, -weeks * 7);
@@ -80,7 +84,7 @@ export function rangeStartISO(todayISO: string, range: HeatRange, earliestISO: s
 export function buildHeatGrid(
 	counts: Map<string, number>,
 	todayISO: string,
-	range: HeatRange
+	range: HeatSpan
 ): HeatGrid {
 	let earliest: string | null = null;
 	for (const k of counts.keys()) if (earliest === null || k < earliest) earliest = k;

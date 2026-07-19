@@ -196,6 +196,39 @@ export default class DigitalDogearPlugin extends Plugin {
 		new Notice(`Marked ${choice.name} complete (${startDate} → ${endDate}).`);
 	}
 
+	/** The log modal's history section: range-preset buttons + this series' heatmap,
+	 *  landing on the most-recent day. */
+	private renderModalHistory(
+		el: HTMLElement,
+		name: string,
+		activity: Map<string, PointerEntry[]>
+	): void {
+		el.createDiv({ cls: "dogear-modal-activity-title", text: `${name} · your history` });
+
+		const presetRow = el.createDiv({ cls: "dogear-range-presets" });
+		const chart = el.createDiv({ cls: "dogear-modal-chart" });
+
+		const presets: [string, number][] = [["7d", 7], ["30d", 30], ["90d", 90], ["180d", 180], ["1y", 365]];
+		let active = 365;
+		const buttons: [HTMLElement, number][] = [];
+
+		const draw = () => {
+			chart.empty();
+			renderSeriesGlanceHeatmap(chart, activity, this.settings, active);
+			for (const [btn, days] of buttons) btn.toggleClass("is-active", days === active);
+		};
+
+		for (const [label, days] of presets) {
+			const btn = presetRow.createEl("button", { cls: "dogear-range-btn", text: label });
+			btn.addEventListener("click", () => {
+				active = days;
+				draw();
+			});
+			buttons.push([btn, days]);
+		}
+		draw();
+	}
+
 	private onSeriesChosen(choice: SeriesChoice): void {
 		const type = typeById(choice.typeId, this.settings.mediaTypes);
 		if (!type) {
@@ -224,10 +257,7 @@ export default class DigitalDogearPlugin extends Plugin {
 			},
 			renderActivity:
 				seriesActivity.size > 0
-					? (el) => {
-							el.createDiv({ cls: "dogear-modal-activity-title", text: `${choice.name} · your history` });
-							renderSeriesGlanceHeatmap(el, seriesActivity, this.settings, "year");
-					  }
+					? (el) => this.renderModalHistory(el, choice.name, seriesActivity)
 					: undefined,
 			onSubmit: (value, inclusive, outOfOrderIntended) =>
 				void this.performInsert(type, choice.name, value, pointer, inclusive, outOfOrderIntended),

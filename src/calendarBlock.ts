@@ -11,7 +11,7 @@
 
 import { DogearIndex } from "./dogearIndex";
 import { formatRange, typeById } from "./mediaTypes";
-import { HeatConfig, HeatGrid, bucket, buildHeatGrid } from "./heatmap";
+import { HeatConfig, HeatGrid, HeatSpan, bucket, buildHeatGrid } from "./heatmap";
 import { CompletionRecord, durationDays, filterCompletionsByType, formatDuration, sortCompletions } from "./completion";
 import { DigitalDogearSettings, MediaType, PointerEntry } from "./types";
 
@@ -43,13 +43,14 @@ function dayTooltip(dateISO: string, entries: PointerEntry[], settings: DigitalD
 	return [head, ...lines].join("\n");
 }
 
-/** Paint the week-column grid; `entriesByDay` drives the per-square hover. */
+/** Paint the week-column grid; `entriesByDay` drives the per-square hover.
+ *  Returns the horizontal-scroll wrapper so callers can pin it to a given end. */
 function renderGrid(
 	parent: HTMLElement,
 	grid: HeatGrid,
 	entriesByDay: Map<string, PointerEntry[]>,
 	settings: DigitalDogearSettings
-): void {
+): HTMLElement {
 	const wrap = parent.createDiv({ cls: "dogear-heatmap-scroll" });
 	const gridEl = wrap.createDiv({ cls: "dogear-heatmap-grid" });
 	for (const col of grid.weeks) {
@@ -63,6 +64,7 @@ function renderGrid(
 			box.setAttr("title", dayTooltip(cell.key, entriesByDay.get(cell.key) ?? [], settings));
 		}
 	}
+	return wrap;
 }
 
 function renderLegend(parent: HTMLElement, total: number): void {
@@ -197,12 +199,17 @@ export function renderSeriesGlanceHeatmap(
 	el: HTMLElement,
 	byDay: Map<string, PointerEntry[]>,
 	settings: DigitalDogearSettings,
-	range: HeatConfig["range"] = "year"
+	range: HeatSpan = 365
 ): void {
 	const counts = countsFrom(byDay);
 	const grid = buildHeatGrid(counts, todayISO(), range);
-	renderGrid(el, grid, byDay, settings);
+	const wrap = renderGrid(el, grid, byDay, settings);
 	renderLegend(el, grid.total);
+	// Land on the most-recent day (right edge) rather than the oldest, so today's
+	// square shows without a scroll. rAF lets layout settle before we measure width.
+	const pin = () => (wrap.scrollLeft = wrap.scrollWidth);
+	pin();
+	window.requestAnimationFrame(pin);
 }
 
 /** Entry point the code-block processor calls. */

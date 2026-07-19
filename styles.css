@@ -198,6 +198,34 @@
 	margin-bottom: 0.5rem;
 }
 
+.dogear-range-presets {
+	display: flex;
+	gap: 0.3rem;
+	margin-bottom: 0.6rem;
+}
+
+.dogear-range-btn {
+	font-size: 0.72rem;
+	font-variant-numeric: tabular-nums;
+	padding: 0.15rem 0.5rem;
+	border-radius: 6px;
+	border: 1px solid var(--background-modifier-border);
+	background: transparent;
+	color: var(--text-muted);
+	cursor: pointer;
+	box-shadow: none;
+}
+
+.dogear-range-btn:hover {
+	color: var(--text-normal);
+}
+
+.dogear-range-btn.is-active {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+	border-color: var(--background-modifier-border-hover, var(--background-modifier-border));
+}
+
 .dogear-modal-footer {
 	display: flex;
 	align-items: center;

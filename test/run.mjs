@@ -32,7 +32,8 @@ const {
 } = C;
 
 // calendarBlock reads window.moment for "today"; give it a fixed Sunday.
-globalThis.window = { moment: () => ({ format: () => "2026-07-19" }) };
+// requestAnimationFrame no-ops here (the glance heatmap uses it to pin scroll).
+globalThis.window = { moment: () => ({ format: () => "2026-07-19" }), requestAnimationFrame: () => 0 };
 
 let passed = 0, failed = 0;
 function ok(name, fn) {
@@ -294,6 +295,8 @@ ok("rangeStartISO per range", () => {
 	assert.equal(rangeStartISO("2026-07-19", "year", null), "2025-07-20");  // 52 weeks back
 	assert.equal(rangeStartISO("2026-07-19", "all", "2026-01-05"), "2026-01-05");
 	assert.equal(rangeStartISO("2026-07-19", "all", null), "2026-07-19");   // no data => today
+	assert.equal(rangeStartISO("2026-07-19", 30, null), "2026-06-19");      // numeric preset (30d)
+	assert.equal(rangeStartISO("2026-07-19", 7, null), "2026-07-12");       // numeric preset (7d)
 });
 ok("buildHeatGrid: 7-row columns, Sunday-snapped start, future blanks, total", () => {
 	const counts = new Map([["2026-07-17", 3], ["2026-07-19", 1], ["2099-01-01", 9]]);
