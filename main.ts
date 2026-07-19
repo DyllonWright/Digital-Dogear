@@ -2,9 +2,9 @@ import { Editor, MarkdownView, Notice, Plugin, TFile } from "obsidian";
 import { getOrCreateDailyNote } from "./src/dailyNote";
 import { parseTimeToMinutes, seriesKey, DogearIndex } from "./src/dogearIndex";
 import { EntryInputModal } from "./src/entryModal";
-import { renderDogearBlock } from "./src/calendarBlock";
+import { renderDogearBlock, renderSeriesGlanceHeatmap } from "./src/calendarBlock";
 import { parseHeatConfig } from "./src/heatmap";
-import { cloneMediaTypes, BUILTIN_MEDIA_TYPES, formatRange, typeById } from "./src/mediaTypes";
+import { cloneMediaTypes, BUILTIN_MEDIA_TYPES, formatRange, formatToken, typeById } from "./src/mediaTypes";
 import {
 	buildNewDogearLine,
 	buildRolledLine,
@@ -205,11 +205,14 @@ export default class DigitalDogearPlugin extends Plugin {
 		const pointer = this.index.getPointer(type.id, choice.name);
 		const suggested = suggestedNextToken(type, pointer);
 
+		const seriesActivity = this.index.getSeriesActivity(type.id, choice.name);
+
 		new EntryInputModal(this.app, {
 			seriesName: choice.name,
 			typeLabel: type.label,
 			emoji: type.emoji,
 			suggested,
+			previousToken: pointer ? formatToken(type, pointer.position.end) : null,
 			startToken: suggested,
 			inclusiveDefault: type.inclusiveByDefault,
 			outOfOrderMarker: this.settings.warningEmoji,
@@ -219,6 +222,13 @@ export default class DigitalDogearPlugin extends Plugin {
 				const s = resolveEntrySpec(type, text, pointer, false);
 				return s ? isSequenceBreak(pointer, s.start) : false;
 			},
+			renderActivity:
+				seriesActivity.size > 0
+					? (el) => {
+							el.createDiv({ cls: "dogear-modal-activity-title", text: `${choice.name} · your history` });
+							renderSeriesGlanceHeatmap(el, seriesActivity, this.settings, "year");
+					  }
+					: undefined,
 			onSubmit: (value, inclusive, outOfOrderIntended) =>
 				void this.performInsert(type, choice.name, value, pointer, inclusive, outOfOrderIntended),
 		}).open();

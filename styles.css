@@ -62,46 +62,117 @@
 
 .dogear-field-hint {
 	margin-top: 0.4rem;
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
 	font-size: 0.75rem;
-	opacity: 0.5;
+	opacity: 0.6;
 	font-variant-numeric: tabular-nums;
 }
 
-.dogear-options {
+.dogear-hint-token {
+	color: var(--text-normal);
+	opacity: 0.9;
+	font-weight: 600;
+}
+
+.dogear-hint-sep {
+	opacity: 0.4;
+}
+
+.dogear-hint-auto {
+	font-size: 0.62rem;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	padding: 0.02rem 0.35rem;
+	border-radius: 999px;
+	border: 1px solid var(--background-modifier-border);
+	opacity: 0.75;
+}
+
+/* progressive-disclosure options */
+.dogear-disclosure {
+	margin-bottom: 1rem;
+}
+
+.dogear-disclosure-summary {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	font-size: 0.82rem;
+	opacity: 0.7;
+	cursor: pointer;
+	user-select: none;
+	padding: 0.15rem 0;
+}
+
+.dogear-disclosure-summary:hover {
+	opacity: 1;
+}
+
+.dogear-disclosure-chevron {
+	display: inline-block;
+	transition: transform 120ms ease;
+}
+
+.dogear-disclosure-summary.is-open .dogear-disclosure-chevron {
+	transform: rotate(90deg);
+}
+
+.dogear-disclosure-body {
+	display: none;
+	margin-top: 0.5rem;
 	background: var(--background-secondary);
 	border-radius: 10px;
-	padding: 0 0.85rem;
-	margin-bottom: 1.1rem;
+	padding: 0.2rem 0.85rem;
 }
 
-.dogear-options .setting-item {
-	border-top: none;
-	padding: 0.7rem 0;
+.dogear-disclosure-body.is-open {
+	display: block;
 }
 
-.dogear-options .setting-item + .setting-item {
+.dogear-check-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.6rem;
+	padding: 0.65rem 0;
+	cursor: pointer;
+}
+
+.dogear-check-row + .dogear-check-row {
 	border-top: 1px solid var(--background-modifier-border);
 }
 
-.dogear-options .setting-item-name {
+.dogear-check-row input[type="checkbox"] {
+	margin-top: 0.15rem;
+	flex: 0 0 auto;
+}
+
+.dogear-check-title {
 	display: flex;
 	align-items: center;
 	gap: 0.5rem;
-	font-size: 0.95rem;
+	font-size: 0.92rem;
 }
 
-.dogear-options .setting-item-description {
-	font-size: 0.78rem;
+.dogear-check-desc {
+	font-size: 0.76rem;
+	opacity: 0.6;
+	margin-top: 0.1rem;
+}
+
+.dogear-check-row.is-flagged .dogear-check-title {
+	color: var(--text-warning, #d98a2b);
 }
 
 .dogear-badge {
-	font-size: 0.68rem;
+	font-size: 0.62rem;
 	font-weight: 600;
 	text-transform: uppercase;
 	letter-spacing: 0.03em;
 	color: var(--text-on-accent);
 	background: var(--color-orange, #d98a2b);
-	padding: 0.05rem 0.45rem;
+	padding: 0.04rem 0.4rem;
 	border-radius: 999px;
 	opacity: 0;
 	transition: opacity 120ms ease;
@@ -110,6 +181,21 @@
 
 .dogear-badge.is-visible {
 	opacity: 1;
+}
+
+/* this-series history heatmap inside the modal */
+.dogear-modal-activity {
+	margin-bottom: 1.1rem;
+	padding-top: 0.9rem;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.dogear-modal-activity-title {
+	font-size: 0.72rem;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	opacity: 0.55;
+	margin-bottom: 0.5rem;
 }
 
 .dogear-modal-footer {

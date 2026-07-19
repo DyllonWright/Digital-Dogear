@@ -28,7 +28,7 @@ const {
 	DogearIndex, DEFAULT_SETTINGS,
 	addDays, dayOfWeek, daysBetween, bucket, rangeStartISO, buildHeatGrid, parseHeatConfig,
 	durationDays, formatDuration, sortCompletions, filterCompletionsByType,
-	renderDogearBlock,
+	renderDogearBlock, renderSeriesGlanceHeatmap,
 } = C;
 
 // calendarBlock reads window.moment for "today"; give it a fixed Sunday.
@@ -426,6 +426,11 @@ ok("renderDogearBlock series view handles an unknown series", () => {
 	const el = new MockEl();
 	renderDogearBlock(el, parseHeatConfig("series: [[Nonexistent]]"), fakeIndex, blockSettings());
 	assert.equal(countClass(el, "dogear-heatmap-empty"), 1);
+});
+ok("renderSeriesGlanceHeatmap paints a grid (log-modal history strip)", () => {
+	const el = new MockEl();
+	renderSeriesGlanceHeatmap(el, fakeIndex.getSeriesActivity("book", "Dune"), blockSettings(), "year");
+	assert.ok(countClass(el, "dogear-heatmap-cell") > 0);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

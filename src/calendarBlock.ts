@@ -189,6 +189,22 @@ function firstEntry(byDay: Map<string, PointerEntry[]>): PointerEntry | undefine
 	return undefined;
 }
 
+/**
+ * Paint one series' heatmap into an arbitrary element (the log modal reuses this
+ * so the picker/log flow shows the same GitHub-style history as the `dd` block).
+ */
+export function renderSeriesGlanceHeatmap(
+	el: HTMLElement,
+	byDay: Map<string, PointerEntry[]>,
+	settings: DigitalDogearSettings,
+	range: HeatConfig["range"] = "year"
+): void {
+	const counts = countsFrom(byDay);
+	const grid = buildHeatGrid(counts, todayISO(), range);
+	renderGrid(el, grid, byDay, settings);
+	renderLegend(el, grid.total);
+}
+
 /** Entry point the code-block processor calls. */
 export function renderDogearBlock(
 	el: HTMLElement,

@@ -6,4 +6,4 @@ export * from "../src/heatmap";
 export * from "../src/completion";
 export { DogearIndex, seriesKey, parseTimeToMinutes } from "../src/dogearIndex";
 export { DEFAULT_SETTINGS } from "../src/types";
-export { renderDogearBlock } from "../src/calendarBlock";
+export { renderDogearBlock, renderSeriesGlanceHeatmap } from "../src/calendarBlock";
