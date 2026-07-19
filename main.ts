@@ -2,25 +2,39 @@ import { Editor, MarkdownView, Notice, Plugin, TFile } from "obsidian";
 import { getOrCreateDailyNote } from "./src/dailyNote";
 import { parseTimeToMinutes, seriesKey, DogearIndex } from "./src/dogearIndex";
 import { EntryInputModal } from "./src/entryModal";
+import { cloneMediaTypes, BUILTIN_MEDIA_TYPES, typeById } from "./src/mediaTypes";
 import {
-	buildChainedLine,
 	buildNewDogearLine,
+	buildRolledLine,
 	findDogearLines,
-	formatFullEpisodeToken,
-	formatPageToken,
 	isSequenceBreak,
-	parseSingleToken,
+	resolveEntrySpec,
+	suggestedNextToken,
 } from "./src/parser";
 import { DigitalDogearSettingTab } from "./src/settingsTab";
 import { DogearStatusModal } from "./src/statusModal";
 import { SeriesChoice, SeriesSuggestModal } from "./src/suggestModal";
-import { DEFAULT_SETTINGS, DigitalDogearSettings, ParsedDogearLine, PointerEntry, SeriesKind } from "./src/types";
+import {
+	DEFAULT_SETTINGS,
+	DigitalDogearSettings,
+	MediaType,
+	ParsedDogearLine,
+	PointerEntry,
+	RangeSpec,
+} from "./src/types";
 
 declare const window: Window & { moment: (...args: unknown[]) => MomentLike };
 interface MomentLike {
 	format(fmt: string): string;
 	hours(): number;
 	minutes(): number;
+}
+
+/** Legacy v0.1.0 settings shape — mapped onto the registry on first load. */
+interface LegacySettings {
+	showEmoji?: string;
+	bookEmoji?: string;
+	mediaTypes?: MediaType[];
 }
 
 export default class DigitalDogearPlugin extends Plugin {
@@ -71,7 +85,20 @@ export default class DigitalDogearPlugin extends Plugin {
 	}
 
 	async loadSettings(): Promise<void> {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		const loaded = (await this.loadData()) as LegacySettings | null;
+		this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
+
+		// Seed the registry when absent; map legacy per-kind emoji onto the built-ins.
+		if (!loaded || !Array.isArray(loaded.mediaTypes)) {
+			this.settings.mediaTypes = cloneMediaTypes(BUILTIN_MEDIA_TYPES);
+			if (loaded?.showEmoji) this.setBuiltinEmoji("show", loaded.showEmoji);
+			if (loaded?.bookEmoji) this.setBuiltinEmoji("book", loaded.bookEmoji);
+		}
+	}
+
+	private setBuiltinEmoji(id: string, emoji: string): void {
+		const t = this.settings.mediaTypes.find((m) => m.id === id);
+		if (t) t.emoji = emoji;
 	}
 
 	async saveSettings(): Promise<void> {
@@ -80,46 +107,46 @@ export default class DigitalDogearPlugin extends Plugin {
 
 	private logDogear(): void {
 		const known = this.index.getKnownNames();
-		new SeriesSuggestModal(this.app, known, (choice) => this.onSeriesChosen(choice)).open();
+		const enabled = this.settings.mediaTypes.filter((t) => t.enabled);
+		new SeriesSuggestModal(this.app, known, enabled, (choice) => this.onSeriesChosen(choice)).open();
 	}
 
 	private onSeriesChosen(choice: SeriesChoice): void {
-		const pointer = this.index.getPointer(choice.kind, choice.name);
-		let suggested: string;
-		if (choice.kind === "show") {
-			suggested =
-				pointer?.episode !== undefined
-					? formatFullEpisodeToken(pointer.episode.season, pointer.episode.episode + 1)
-					: "S01E01";
-		} else {
-			suggested = pointer?.page !== undefined ? formatPageToken(pointer.page.page + 1) : "p1";
+		const type = typeById(choice.typeId, this.settings.mediaTypes);
+		if (!type) {
+			new Notice("That media type is no longer available.");
+			return;
 		}
+		const pointer = this.index.getPointer(type.id, choice.name);
+		const suggested = suggestedNextToken(type, pointer);
 
-		const label = choice.kind === "show" ? "episode" : "page";
-		new EntryInputModal(this.app, `Log ${label} for ${choice.name}`, suggested, (value) =>
-			void this.performInsert(choice.kind, choice.name, value, pointer)
-		).open();
+		new EntryInputModal(this.app, {
+			title: `Log ${type.label} for ${choice.name}`,
+			suggested,
+			startToken: suggested,
+			inclusiveDefault: type.inclusiveByDefault,
+			onSubmit: (value, inclusive) => void this.performInsert(type, choice.name, value, pointer, inclusive),
+		}).open();
 	}
 
 	private async performInsert(
-		kind: SeriesKind,
+		type: MediaType,
 		name: string,
 		rawEntryText: string,
-		pointerAtChoiceTime: PointerEntry | undefined
+		pointerAtChoiceTime: PointerEntry | undefined,
+		inclusive: boolean
 	): Promise<void> {
 		const settings = this.settings;
-		const contextSeason = pointerAtChoiceTime?.episode?.season;
-		const item = parseSingleToken(rawEntryText, kind, contextSeason);
-		if (!item) {
+		const spec = resolveEntrySpec(type, rawEntryText, pointerAtChoiceTime, inclusive);
+		if (!spec) {
 			new Notice(
-				kind === "show"
-					? "Couldn't parse that entry. Try e.g. S01E06 or E06."
-					: "Couldn't parse that entry. Try e.g. p123."
+				type.family === "hierarchical"
+					? `Couldn't parse that entry. Try e.g. ${type.affixes.major}01${type.affixes.minor}06, ${type.affixes.minor}06, or a range like ${type.affixes.major}01${type.affixes.minor}01-${type.affixes.minor}05.`
+					: `Couldn't parse that entry. Try e.g. ${type.affixes.prefix}123 or a range like ${type.affixes.prefix}120-145.`
 			);
 			return;
 		}
 
-		const emoji = kind === "show" ? settings.showEmoji : settings.bookEmoji;
 		const nowMoment = window.moment();
 		const nowTime = nowMoment.format("HH:mm");
 
@@ -144,37 +171,33 @@ export default class DigitalDogearPlugin extends Plugin {
 		}
 
 		const content = editor ? editor.getValue() : await this.app.vault.read(targetFile);
-		const key = seriesKey(kind, name);
+		const key = seriesKey(type.id, name);
 		const found = findDogearLines(content, settings);
-		let matchingLine: { lineNumber: number; time: string; parsed: ParsedDogearLine } | undefined;
+		let matchingLine: { lineNumber: number; parsed: ParsedDogearLine } | undefined;
 		for (const f of found) {
-			if (seriesKey(f.parsed.kind, f.parsed.name) === key) {
+			if (seriesKey(f.parsed.typeId, f.parsed.name) === key) {
 				if (!matchingLine || f.lineNumber > matchingLine.lineNumber) {
-					matchingLine = { lineNumber: f.lineNumber, time: f.parsed.time, parsed: f.parsed };
+					matchingLine = { lineNumber: f.lineNumber, parsed: f.parsed };
 				}
 			}
 		}
 
 		let chain = false;
 		if (matchingLine) {
-			const lastMinutes = parseTimeToMinutes(matchingLine.time);
+			const lastMinutes = parseTimeToMinutes(matchingLine.parsed.time);
 			const nowMinutes = nowMoment.hours() * 60 + nowMoment.minutes();
 			const delta = nowMinutes - lastMinutes;
-			if (delta >= 0 && delta <= settings.gapThresholdMinutes) {
-				chain = true;
-			}
+			if (delta >= 0 && delta <= settings.gapThresholdMinutes) chain = true;
 		}
 
-		const globalPointer = this.index.getPointer(kind, name);
-		const newSpec = kind === "show" ? item.episode : item.page;
-		const warn =
-			settings.sequenceWarningEnabled && newSpec !== undefined && isSequenceBreak(globalPointer, kind, newSpec);
+		const globalPointer = this.index.getPointer(type.id, name);
+		const warn = settings.sequenceWarningEnabled && isSequenceBreak(globalPointer, spec.start);
 
-		const entryTime = chain && matchingLine ? matchingLine.time : nowTime;
+		const entryTime = chain && matchingLine ? matchingLine.parsed.time : nowTime;
 		let insertedLineNumber: number;
 
 		if (editor && chain && matchingLine) {
-			const newLine = buildChainedLine(matchingLine.parsed, emoji, item.raw, warn, settings.warningEmoji);
+			const newLine = buildRolledLine(matchingLine.parsed, type, spec, warn, settings.warningEmoji);
 			editor.replaceRange(
 				newLine,
 				{ line: matchingLine.lineNumber, ch: 0 },
@@ -182,14 +205,7 @@ export default class DigitalDogearPlugin extends Plugin {
 			);
 			insertedLineNumber = matchingLine.lineNumber;
 		} else if (editor) {
-			const newLineText = buildNewDogearLine({
-				time: nowTime,
-				emoji,
-				name,
-				entryToken: item.raw,
-				warning: warn,
-				warningEmoji: settings.warningEmoji,
-			});
+			const newLineText = buildNewDogearLine({ bullet: settings.writeBullet ? "- " : "", time: nowTime, type, name, spec, warning: warn, warningEmoji: settings.warningEmoji });
 			const cursor = editor.getCursor();
 			editor.replaceRange(newLineText + "\n", { line: cursor.line, ch: 0 }, { line: cursor.line, ch: 0 });
 			insertedLineNumber = cursor.line;
@@ -197,24 +213,11 @@ export default class DigitalDogearPlugin extends Plugin {
 			const lines = content.split("\n");
 			let newContent: string;
 			if (chain && matchingLine) {
-				lines[matchingLine.lineNumber] = buildChainedLine(
-					matchingLine.parsed,
-					emoji,
-					item.raw,
-					warn,
-					settings.warningEmoji
-				);
+				lines[matchingLine.lineNumber] = buildRolledLine(matchingLine.parsed, type, spec, warn, settings.warningEmoji);
 				newContent = lines.join("\n");
 				insertedLineNumber = matchingLine.lineNumber;
 			} else {
-				const newLineText = buildNewDogearLine({
-					time: nowTime,
-					emoji,
-					name,
-					entryToken: item.raw,
-					warning: warn,
-					warningEmoji: settings.warningEmoji,
-				});
+				const newLineText = buildNewDogearLine({ bullet: settings.writeBullet ? "- " : "", time: nowTime, type, name, spec, warning: warn, warningEmoji: settings.warningEmoji });
 				if (content.length === 0) {
 					newContent = newLineText + "\n";
 					insertedLineNumber = 0;
@@ -232,19 +235,21 @@ export default class DigitalDogearPlugin extends Plugin {
 		const dailyDateMatch = /(\d{4}-\d{2}-\d{2})/.exec(targetFile.basename);
 		const entryDate = dailyDateMatch ? dailyDateMatch[1] : nowMoment.format("YYYY-MM-DD");
 
+		const finalPosition: RangeSpec = chain && matchingLine
+			? { start: matchingLine.parsed.items[matchingLine.parsed.items.length - 1].range.start, end: spec.end }
+			: spec;
+
 		this.index.setFileSeriesEntry({
 			name,
-			kind,
-			episode: item.episode,
-			page: item.page,
+			typeId: type.id,
+			position: finalPosition,
 			date: entryDate,
 			time: entryTime,
+			lastLoggedAt: Date.now(), // real wall-clock — the MRU stamp (R2)
 			filePath: targetFile.path,
 			lineNumber: insertedLineNumber,
 		});
 
-		if (warn) {
-			new Notice(`Logged with a sequence-break warning for ${name}.`);
-		}
+		if (warn) new Notice(`Logged with a sequence-break warning for ${name}.`);
 	}
 }

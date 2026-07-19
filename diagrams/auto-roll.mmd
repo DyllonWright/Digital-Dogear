@@ -1,0 +1,9 @@
+flowchart LR
+    subgraph binge["One evening, three sittings"]
+        E1["21:02 · S01E01"] --> E2["21:34 · S01E02"] --> E3["22:10 · S01E03"]
+    end
+    E3 --> ONE(["One line:<br/>S01E01-E03"])
+    subgraph later["Next week, skip ahead"]
+        J["S01E07"]
+    end
+    J --> WARN(["S01E01-E03, E07 🟡<br/>the gap gets flagged"])

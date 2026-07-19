@@ -1,0 +1,17 @@
+flowchart TD
+    A(["Log dogear — pick a series"]) --> B{"Series logged before?"}
+    B -->|no| N["Pick a media type;<br/>suggest its first position<br/>(p1, S01E01, ch1)"]
+    B -->|yes| S["Suggest the next position<br/>(successor of your pointer)"]
+    N --> E["Confirm or edit the entry —<br/>a point (p123) or a range (p120-145)"]
+    S --> E
+    E --> C{"Recent entry for this series<br/>in this note, within the gap window?"}
+    C -->|no| NEW["Write a fresh dogear line"]
+    C -->|yes| R{"Contiguous with the last token?"}
+    R -->|yes| ROLL["Roll into the range<br/>S01E01 + E02 → S01E01-E02"]
+    R -->|no| APP["Append a comma token<br/>S01E01-E03, E07"]
+    NEW --> W{"Sequence break?<br/>(skip / repeat / backward,<br/>same season)"}
+    ROLL --> W
+    APP --> W
+    W -->|yes| MARK(["Append the 🟡 marker"])
+    W -->|no| DONE(["Line written · pointer advanced"])
+    MARK --> DONE

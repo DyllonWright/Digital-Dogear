@@ -1,0 +1,6 @@
+// Single entry point the test runner bundles. Re-exports the Obsidian-free core
+// (plus DogearIndex, whose tested paths never touch the Obsidian app object).
+export * from "../src/mediaTypes";
+export * from "../src/parser";
+export { DogearIndex, seriesKey, parseTimeToMinutes } from "../src/dogearIndex";
+export { DEFAULT_SETTINGS } from "../src/types";

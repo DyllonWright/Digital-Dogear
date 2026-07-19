@@ -10,6 +10,14 @@
 	justify-content: flex-end;
 }
 
+.dogear-inclusive-row {
+	display: flex;
+	align-items: center;
+	gap: 0.4em;
+	margin-bottom: 0.75em;
+	opacity: 0.85;
+}
+
 .dogear-status-table {
 	width: 100%;
 	border-collapse: collapse;
@@ -20,4 +28,8 @@
 	text-align: left;
 	padding: 0.35em 0.6em;
 	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.dogear-input-error {
+	border-color: var(--text-error) !important;
 }

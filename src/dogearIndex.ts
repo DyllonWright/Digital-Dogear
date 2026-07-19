@@ -1,13 +1,13 @@
 import { App, TFile } from "obsidian";
 import { findDogearLines } from "./parser";
-import { DigitalDogearSettings, PointerEntry, SeriesKind } from "./types";
+import { DigitalDogearSettings, PointerEntry } from "./types";
 
 declare const window: Window & { moment: (...args: unknown[]) => { format(fmt: string): string } };
 
 const DAILY_NOTE_DATE_RE = /(\d{4}-\d{2}-\d{2})/;
 
-export function seriesKey(kind: SeriesKind, name: string): string {
-	return `${kind}:${name.trim().toLowerCase()}`;
+export function seriesKey(typeId: string, name: string): string {
+	return `${typeId}:${name.trim().toLowerCase()}`;
 }
 
 export function parseTimeToMinutes(time: string): number {
@@ -15,6 +15,13 @@ export function parseTimeToMinutes(time: string): number {
 	return h * 60 + m;
 }
 
+/** Best-guess wall-clock for an on-disk entry: note date + in-line time (R2 rebuild). */
+function deriveLoggedAt(date: string, time: string): number {
+	const ms = Date.parse(`${date}T${time}:00`);
+	return isNaN(ms) ? 0 : ms;
+}
+
+/** Ordering for "which entry is the pointer" — furthest along the note wins. */
 function compareEntries(a: PointerEntry, b: PointerEntry): number {
 	if (a.date !== b.date) return a.date > b.date ? 1 : -1;
 	const diff = parseTimeToMinutes(a.time) - parseTimeToMinutes(b.time);
@@ -50,27 +57,36 @@ export class DogearIndex {
 		this.recomputeGlobal();
 	}
 
-	/** Immediately records a freshly-written entry without re-reading the file from disk. */
+	/** Immediately records a freshly-written entry without re-reading from disk. */
 	setFileSeriesEntry(entry: PointerEntry): void {
 		let fileMap = this.perFile.get(entry.filePath);
 		if (!fileMap) {
 			fileMap = new Map();
 			this.perFile.set(entry.filePath, fileMap);
 		}
-		fileMap.set(seriesKey(entry.kind, entry.name), entry);
+		fileMap.set(seriesKey(entry.typeId, entry.name), entry);
 		this.recomputeGlobal();
 	}
 
-	getPointer(kind: SeriesKind, name: string): PointerEntry | undefined {
-		return this.pointers.get(seriesKey(kind, name));
+	getPointer(typeId: string, name: string): PointerEntry | undefined {
+		return this.pointers.get(seriesKey(typeId, name));
 	}
 
+	/** All series, sorted alphabetically (used by the status view). */
 	getAllPointers(): PointerEntry[] {
 		return Array.from(this.pointers.values()).sort((a, b) => a.name.localeCompare(b.name));
 	}
 
-	getKnownNames(): { name: string; kind: SeriesKind }[] {
-		return this.getAllPointers().map((p) => ({ name: p.name, kind: p.kind }));
+	/** All series, most-recently-logged first (decision R2 — MRU picker order). */
+	getRecent(): PointerEntry[] {
+		return Array.from(this.pointers.values()).sort((a, b) => {
+			if (b.lastLoggedAt !== a.lastLoggedAt) return b.lastLoggedAt - a.lastLoggedAt;
+			return a.name.localeCompare(b.name);
+		});
+	}
+
+	getKnownNames(): { name: string; typeId: string }[] {
+		return this.getRecent().map((p) => ({ name: p.name, typeId: p.typeId }));
 	}
 
 	private async scanFile(file: TFile): Promise<void> {
@@ -84,15 +100,15 @@ export class DogearIndex {
 			const lastItem = parsed.items[parsed.items.length - 1];
 			const entry: PointerEntry = {
 				name: parsed.name,
-				kind: parsed.kind,
-				episode: lastItem.episode,
-				page: lastItem.page,
+				typeId: parsed.typeId,
+				position: lastItem.range,
 				date,
 				time: parsed.time,
+				lastLoggedAt: deriveLoggedAt(date, parsed.time),
 				filePath: file.path,
 				lineNumber,
 			};
-			const key = seriesKey(parsed.kind, parsed.name);
+			const key = seriesKey(parsed.typeId, parsed.name);
 			const existing = bestPerSeries.get(key);
 			if (!existing || compareEntries(entry, existing) > 0) {
 				bestPerSeries.set(key, entry);
@@ -108,13 +124,24 @@ export class DogearIndex {
 
 	private recomputeGlobal(): void {
 		this.pointers.clear();
+		// Two distinct notions per series: the POINTER position (furthest along the
+		// note, by date/time/line) and the MRU stamp (real last-touch time). A live
+		// backfill into an old note carries an old date but a now-ish lastLoggedAt, so
+		// the stamp is the MAX across all of a series' entries, not the pointer's own.
+		const maxLoggedAt = new Map<string, number>();
+		const best = new Map<string, PointerEntry>();
 		for (const fileMap of this.perFile.values()) {
 			for (const [key, entry] of fileMap) {
-				const existing = this.pointers.get(key);
-				if (!existing || compareEntries(entry, existing) > 0) {
-					this.pointers.set(key, entry);
+				const prevMax = maxLoggedAt.get(key);
+				if (prevMax === undefined || entry.lastLoggedAt > prevMax) {
+					maxLoggedAt.set(key, entry.lastLoggedAt);
 				}
+				const existing = best.get(key);
+				if (!existing || compareEntries(entry, existing) > 0) best.set(key, entry);
 			}
+		}
+		for (const [key, entry] of best) {
+			this.pointers.set(key, { ...entry, lastLoggedAt: maxLoggedAt.get(key) ?? entry.lastLoggedAt });
 		}
 	}
 

@@ -1,24 +1,26 @@
 import { App, SuggestModal, prepareFuzzySearch } from "obsidian";
-import { SeriesKind } from "./types";
+import { MediaType } from "./types";
 
 export interface SeriesChoice {
 	name: string;
-	kind: SeriesKind;
+	typeId: string;
 	isNew: boolean;
 }
 
 export class SeriesSuggestModal extends SuggestModal<SeriesChoice> {
 	constructor(
 		app: App,
-		private known: { name: string; kind: SeriesKind }[],
+		private known: { name: string; typeId: string }[],
+		private enabledTypes: MediaType[],
 		private onChoose: (choice: SeriesChoice) => void
 	) {
 		super(app);
-		this.setPlaceholder("Series or book name…");
+		this.setPlaceholder("Series, book, podcast… name");
 	}
 
 	getSuggestions(query: string): SeriesChoice[] {
 		const q = query.trim();
+		// empty query: known series already arrive most-recently-used first (R2)
 		if (!q) {
 			return this.known.map((k) => ({ ...k, isNew: false }));
 		}
@@ -32,20 +34,21 @@ export class SeriesSuggestModal extends SuggestModal<SeriesChoice> {
 
 		const exactExists = this.known.some((k) => k.name.toLowerCase() === q.toLowerCase());
 		if (!exactExists) {
-			results.push({ name: q, kind: "show", isNew: true });
-			results.push({ name: q, kind: "book", isNew: true });
+			// offer a "new" row per enabled type so any medium can start
+			for (const type of this.enabledTypes) {
+				results.push({ name: q, typeId: type.id, isNew: true });
+			}
 		}
-
 		return results;
 	}
 
 	renderSuggestion(choice: SeriesChoice, el: HTMLElement): void {
+		const type = this.enabledTypes.find((t) => t.id === choice.typeId);
+		const emoji = type?.emoji ?? "•";
 		if (choice.isNew) {
-			const label = choice.kind === "show" ? "New show" : "New book";
-			el.createEl("div", { text: `+ ${label}: ${choice.name}` });
+			el.createEl("div", { text: `+ New ${type?.label ?? "entry"} (${emoji}): ${choice.name}` });
 			return;
 		}
-		const emoji = choice.kind === "show" ? "📺" : "🔖";
 		el.createEl("div", { text: `${emoji} ${choice.name}` });
 	}
 

@@ -1,82 +1,41 @@
 import {
+	firstPosition,
+	formatChainTokens,
+	formatRange,
+	isContiguous,
+	lastComponent,
+	mergeRanges,
+	overlapsOrAdjacent,
+	parseSpec,
+	positionsEqual,
+	resolveType,
+	sameMajor,
+	successor,
+} from "./mediaTypes";
+import {
 	DigitalDogearSettings,
 	DogearChainItem,
-	EpisodeSpec,
-	PageSpec,
+	MediaType,
 	ParsedDogearLine,
 	PointerEntry,
-	SeriesKind,
+	Position,
+	RangeSpec,
 } from "./types";
 
-const TIME_TOKEN = "(\\d{1,2}:\\d{2})";
-const NAME_TOKEN = "\\[\\[([^\\]]+)\\]\\]";
-
-const FULL_EPISODE_RE = /^S(\d{1,3})EP?(\d{1,4})$/i;
-const CHAIN_EPISODE_RE = /^EP?(\d{1,4})$/i;
-const PAGE_RE = /^p(\d{1,6})$/i;
-
-function buildLineRegex(): RegExp {
-	// bullet, time, emoji token, [[name]], rest-of-line (chain spec + optional warning)
-	return new RegExp(`^(\\s*-\\s*)${TIME_TOKEN}\\s+(\\S+)\\s+${NAME_TOKEN}\\s+([^\\n]*?)\\s*$`);
-}
-
-function resolveKind(
-	emojiToken: string,
-	settings: DigitalDogearSettings
-): SeriesKind | null {
-	if (emojiToken === settings.showEmoji) return "show";
-	if (emojiToken === settings.bookEmoji) return "book";
-	return null;
-}
-
-function parseChainTokens(tokens: string[], kind: SeriesKind): DogearChainItem[] | null {
-	const items: DogearChainItem[] = [];
-	let runningSeason: number | null = null;
-
-	for (const token of tokens) {
-		if (kind === "book") {
-			const m = PAGE_RE.exec(token);
-			if (!m) return null;
-			items.push({ raw: token, page: { page: parseInt(m[1], 10) } });
-			continue;
-		}
-
-		const full = FULL_EPISODE_RE.exec(token);
-		if (full) {
-			runningSeason = parseInt(full[1], 10);
-			items.push({
-				raw: token,
-				episode: { season: runningSeason, episode: parseInt(full[2], 10) },
-			});
-			continue;
-		}
-
-		const chained = CHAIN_EPISODE_RE.exec(token);
-		if (chained && runningSeason !== null) {
-			items.push({
-				raw: token,
-				episode: { season: runningSeason, episode: parseInt(chained[1], 10) },
-			});
-			continue;
-		}
-
-		return null;
-	}
-
-	return items.length > 0 ? items : null;
-}
+// optional bullet, time, emoji token, [[name]], rest-of-line (chain spec + optional warning)
+// The "- " is optional so bare-timestamp journal lines parse the same as bulleted ones.
+const LINE_RE = /^(\s*(?:-\s*)?)(\d{1,2}:\d{2})\s+(\S+)\s+\[\[([^\]]+)\]\]\s+([^\n]*?)\s*$/;
 
 export function parseDogearLine(
 	line: string,
 	settings: DigitalDogearSettings
 ): ParsedDogearLine | null {
-	const lineRe = buildLineRegex();
-	const match = lineRe.exec(line);
+	const match = LINE_RE.exec(line);
 	if (!match) return null;
 
 	const [, bullet, time, emojiToken, name, restRaw] = match;
-	const kind = resolveKind(emojiToken, settings);
-	if (!kind) return null;
+	const type = resolveType(emojiToken, settings.mediaTypes);
+	if (!type) return null;
 
 	let rest = restRaw.trim();
 	let hasWarning = false;
@@ -85,13 +44,20 @@ export function parseDogearLine(
 		hasWarning = true;
 		rest = rest.slice(0, rest.length - warningEmoji.length).trim();
 	}
-
 	if (!rest) return null;
-	const tokens = rest.split(",").map((t) => t.trim()).filter((t) => t.length > 0);
-	const items = parseChainTokens(tokens, kind);
-	if (!items) return null;
 
-	return { raw: line, bullet, time, kind, name, items, hasWarning };
+	const tokens = rest.split(",").map((t) => t.trim()).filter((t) => t.length > 0);
+	const items: DogearChainItem[] = [];
+	let ctx: Position | undefined;
+	for (const token of tokens) {
+		const range = parseSpec(type, token, ctx);
+		if (!range) return null;
+		items.push({ raw: token, range });
+		ctx = range.end; // chained minor-only tokens resolve their major from here
+	}
+	if (items.length === 0) return null;
+
+	return { raw: line, bullet, time, typeId: type.id, name, items, hasWarning };
 }
 
 export function findDogearLines(
@@ -107,103 +73,108 @@ export function findDogearLines(
 	return results;
 }
 
-export function pad2(n: number): string {
-	return n < 10 ? `0${n}` : `${n}`;
-}
-
-export function formatFullEpisodeToken(season: number, episode: number): string {
-	return `S${pad2(season)}E${pad2(episode)}`;
-}
-
-export function formatChainEpisodeToken(episode: number): string {
-	return `E${pad2(episode)}`;
-}
-
-export function formatPageToken(page: number): string {
-	return `p${page}`;
-}
-
-export function buildNewDogearLine(opts: {
-	time: string;
-	emoji: string;
-	name: string;
-	entryToken: string;
-	warning: boolean;
-	warningEmoji: string;
-}): string {
-	const base = `- ${opts.time} ${opts.emoji} [[${opts.name}]] ${opts.entryToken}`;
-	return opts.warning ? `${base} ${opts.warningEmoji}` : base;
-}
-
-export function buildChainedLine(
-	parsed: ParsedDogearLine,
+function renderLine(
+	bullet: string,
+	time: string,
 	emoji: string,
-	newToken: string,
+	name: string,
+	tokens: string[],
 	warning: boolean,
 	warningEmoji: string
 ): string {
-	const existingTokens = parsed.items.map((i) => i.raw);
-	const allTokens = [...existingTokens, newToken].join(", ");
-	const base = `${parsed.bullet}${parsed.time} ${emoji} [[${parsed.name}]] ${allTokens}`;
+	const base = `${bullet}${time} ${emoji} [[${name}]] ${tokens.join(", ")}`;
 	return warning ? `${base} ${warningEmoji}` : base;
 }
 
-export function parseSingleToken(
-	raw: string,
-	kind: SeriesKind,
-	contextSeason?: number
-): DogearChainItem | null {
-	const trimmed = raw.trim();
-	if (kind === "book") {
-		const m = PAGE_RE.exec(trimmed);
-		if (!m) return null;
-		return { raw: trimmed, page: { page: parseInt(m[1], 10) } };
-	}
-
-	const full = FULL_EPISODE_RE.exec(trimmed);
-	if (full) {
-		return {
-			raw: trimmed,
-			episode: { season: parseInt(full[1], 10), episode: parseInt(full[2], 10) },
-		};
-	}
-
-	const chained = CHAIN_EPISODE_RE.exec(trimmed);
-	if (chained && contextSeason !== undefined) {
-		return {
-			raw: trimmed,
-			episode: { season: contextSeason, episode: parseInt(chained[1], 10) },
-		};
-	}
-
-	return null;
+export function buildNewDogearLine(opts: {
+	bullet: string;
+	time: string;
+	type: MediaType;
+	name: string;
+	spec: RangeSpec;
+	warning: boolean;
+	warningEmoji: string;
+}): string {
+	const tokens = formatChainTokens(opts.type, [opts.spec]);
+	return renderLine(opts.bullet, opts.time, opts.type.emoji, opts.name, tokens, opts.warning, opts.warningEmoji);
 }
 
-export function expectedNextEpisode(pointer: EpisodeSpec): EpisodeSpec {
-	return { season: pointer.season, episode: pointer.episode + 1 };
+/**
+ * Turn what the user typed into the span to log, applying inclusive expansion.
+ *   - an explicit range in the text ("p50-90") always wins.
+ *   - a single point + inclusive + a forward move within the same major expands
+ *     from just-past-the-pointer to the point ("p88" at pointer p42 => p43-88;
+ *     first-ever entry expands from the type's first position => p1-88).
+ *   - otherwise the point stands alone.
+ */
+export function resolveEntrySpec(
+	type: MediaType,
+	enteredText: string,
+	pointer: PointerEntry | undefined,
+	inclusive: boolean
+): RangeSpec | null {
+	const ctx = pointer?.position.end;
+	const spec = parseSpec(type, enteredText, ctx);
+	if (!spec) return null;
+	if (!inclusive) return spec;
+	if (!positionsEqual(spec.start, spec.end)) return spec; // explicit range wins
+	const end = spec.end;
+	const start = pointer ? successor(pointer.position.end) : firstPosition(type);
+	if (sameMajor(start, end) && lastComponent(end) >= lastComponent(start)) {
+		return { start, end };
+	}
+	return spec; // backward or cross-major — can't expand, log the point
 }
 
-export function expectedNextPage(pointer: PageSpec): PageSpec {
-	return { page: pointer.page + 1 };
+/**
+ * Chain a new span onto an existing line. If the new span overlaps or touches the
+ * last token (same major), merge them into one range covering both — auto-roll of a
+ * contiguous sitting AND clean-up of an overlapping/out-of-order re-entry both fall
+ * out of this ("use latest": p89 then p89-1000 => p89-1000, not "p89, p89-1000").
+ * Only a genuine forward gap or a new major appends a fresh comma token. Operates on
+ * the PARSED items (warning already stripped, R8).
+ */
+export function buildRolledLine(
+	parsed: ParsedDogearLine,
+	type: MediaType,
+	newSpec: RangeSpec,
+	warning: boolean,
+	warningEmoji: string
+): string {
+	const items = parsed.items.map((i) => ({ ...i, range: { ...i.range } }));
+	const last = items[items.length - 1];
+
+	if (last && overlapsOrAdjacent(last.range, newSpec)) {
+		last.range = mergeRanges(last.range, newSpec);
+	} else {
+		items.push({ raw: "", range: newSpec });
+	}
+
+	const tokens = formatChainTokens(type, items.map((i) => i.range));
+	return renderLine(parsed.bullet, parsed.time, type.emoji, parsed.name, tokens, warning, warningEmoji);
 }
 
+/**
+ * A sequence break = the new span does not immediately follow the pointer within
+ * the same major. Crossing a major boundary (season/module change) is NOT a break
+ * (preserves v0.1.0 behavior — decision R6). Backward or skipped = break.
+ */
 export function isSequenceBreak(
 	pointerEntry: PointerEntry | undefined,
-	kind: SeriesKind,
-	newItem: EpisodeSpec | PageSpec
+	newStart: Position
 ): boolean {
 	if (!pointerEntry) return false;
-
-	if (kind === "show") {
-		const pointer = pointerEntry.episode;
-		const next = newItem as EpisodeSpec;
-		if (!pointer) return false;
-		if (next.season !== pointer.season) return false;
-		return next.episode !== pointer.episode + 1;
-	}
-
-	const pointer = pointerEntry.page;
-	const next = newItem as PageSpec;
-	if (!pointer) return false;
-	return next.page !== pointer.page + 1;
+	const pointerEnd = pointerEntry.position.end;
+	if (pointerEnd.length !== newStart.length) return false;
+	if (!sameMajor(pointerEnd, newStart)) return false;
+	return !isContiguous(pointerEnd, newStart);
 }
+
+/** The suggested next token for a series: successor of the pointer's end. */
+export function suggestedNextToken(type: MediaType, pointer: PointerEntry | undefined): string {
+	const next = pointer ? successor(pointer.position.end) : firstPosition(type);
+	return formatRange(type, { start: next, end: next });
+}
+
+// re-exports so call sites import position/format helpers from one place
+export { formatRange, lastComponent };

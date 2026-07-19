@@ -1,5 +1,5 @@
 import { App, Modal } from "obsidian";
-import { formatFullEpisodeToken, formatPageToken } from "./parser";
+import { formatRange, typeById } from "./mediaTypes";
 import { DigitalDogearSettings, PointerEntry } from "./types";
 
 export class DogearStatusModal extends Modal {
@@ -27,16 +27,11 @@ export class DogearStatusModal extends Modal {
 		headerRow.createEl("th", { text: "Date" });
 
 		for (const pointer of this.pointers) {
+			const type = typeById(pointer.typeId, this.settings.mediaTypes);
 			const row = table.createEl("tr");
-			const emoji = pointer.kind === "show" ? this.settings.showEmoji : this.settings.bookEmoji;
+			const emoji = type?.emoji ?? "•";
 			row.createEl("td", { text: `${emoji} ${pointer.name}` });
-
-			const position =
-				pointer.kind === "show" && pointer.episode
-					? formatFullEpisodeToken(pointer.episode.season, pointer.episode.episode)
-					: pointer.page
-						? formatPageToken(pointer.page.page)
-						: "—";
+			const position = type ? formatRange(type, pointer.position) : "—";
 			row.createEl("td", { text: position });
 			row.createEl("td", { text: pointer.date });
 		}
