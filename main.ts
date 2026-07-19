@@ -109,6 +109,10 @@ export default class DigitalDogearPlugin extends Plugin {
 		const loaded = (await this.loadData()) as LegacySettings | null;
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
 
+		// One-time: anyone still carrying the old 🟡 default adopts the broken-chain
+		// marker (v0.3.0). A deliberately-chosen 🟡 is a rare casualty; editable in settings.
+		if (this.settings.warningEmoji === "🟡") this.settings.warningEmoji = "⛓️‍💥";
+
 		// Seed the registry when absent; map legacy per-kind emoji onto the built-ins.
 		if (!loaded || !Array.isArray(loaded.mediaTypes)) {
 			this.settings.mediaTypes = cloneMediaTypes(BUILTIN_MEDIA_TYPES);
@@ -202,11 +206,19 @@ export default class DigitalDogearPlugin extends Plugin {
 		const suggested = suggestedNextToken(type, pointer);
 
 		new EntryInputModal(this.app, {
-			title: `Log ${type.label} for ${choice.name}`,
+			seriesName: choice.name,
+			typeLabel: type.label,
+			emoji: type.emoji,
 			suggested,
 			startToken: suggested,
 			inclusiveDefault: type.inclusiveByDefault,
 			outOfOrderMarker: this.settings.warningEmoji,
+			// live out-of-order check: parse what's typed (as written, not inclusive-
+			// expanded) and test it against the pointer, same rule performInsert uses.
+			evaluate: (text) => {
+				const s = resolveEntrySpec(type, text, pointer, false);
+				return s ? isSequenceBreak(pointer, s.start) : false;
+			},
 			onSubmit: (value, inclusive, outOfOrderIntended) =>
 				void this.performInsert(type, choice.name, value, pointer, inclusive, outOfOrderIntended),
 		}).open();

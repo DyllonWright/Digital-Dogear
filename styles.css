@@ -1,21 +1,127 @@
-.dogear-entry-input {
-	width: 100%;
-	font-size: 1.1em;
-	padding: 0.4em;
-	margin-bottom: 0.75em;
+/* --- log-dogear modal --- */
+.dogear-log-modal {
+	padding-top: 0.25rem;
 }
 
-.dogear-modal-buttons {
-	display: flex;
-	justify-content: flex-end;
-}
-
-.dogear-inclusive-row {
+.dogear-modal-header {
 	display: flex;
 	align-items: center;
-	gap: 0.4em;
-	margin-bottom: 0.75em;
-	opacity: 0.85;
+	gap: 0.75rem;
+	margin-bottom: 1.1rem;
+}
+
+.dogear-modal-emoji {
+	flex: 0 0 auto;
+	width: 2.6rem;
+	height: 2.6rem;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 1.5rem;
+	line-height: 1;
+	background: var(--background-secondary);
+	border-radius: 12px;
+}
+
+.dogear-modal-heading {
+	display: flex;
+	flex-direction: column;
+	gap: 0.1rem;
+	min-width: 0;
+}
+
+.dogear-modal-title {
+	font-size: 1.2rem;
+	font-weight: 650;
+	line-height: 1.15;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.dogear-modal-subtitle {
+	font-size: 0.72rem;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	opacity: 0.55;
+}
+
+.dogear-field {
+	margin-bottom: 1rem;
+}
+
+.dogear-entry-input {
+	width: 100%;
+	font-size: 1.3rem;
+	font-weight: 600;
+	padding: 0.55rem 0.7rem;
+	border-radius: 8px;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.03em;
+}
+
+.dogear-field-hint {
+	margin-top: 0.4rem;
+	font-size: 0.75rem;
+	opacity: 0.5;
+	font-variant-numeric: tabular-nums;
+}
+
+.dogear-options {
+	background: var(--background-secondary);
+	border-radius: 10px;
+	padding: 0 0.85rem;
+	margin-bottom: 1.1rem;
+}
+
+.dogear-options .setting-item {
+	border-top: none;
+	padding: 0.7rem 0;
+}
+
+.dogear-options .setting-item + .setting-item {
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.dogear-options .setting-item-name {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 0.95rem;
+}
+
+.dogear-options .setting-item-description {
+	font-size: 0.78rem;
+}
+
+.dogear-badge {
+	font-size: 0.68rem;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.03em;
+	color: var(--text-on-accent);
+	background: var(--color-orange, #d98a2b);
+	padding: 0.05rem 0.45rem;
+	border-radius: 999px;
+	opacity: 0;
+	transition: opacity 120ms ease;
+	pointer-events: none;
+}
+
+.dogear-badge.is-visible {
+	opacity: 1;
+}
+
+.dogear-modal-footer {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.9rem;
+}
+
+.dogear-kbd-hint {
+	font-size: 0.75rem;
+	opacity: 0.45;
 }
 
 .dogear-status-table {

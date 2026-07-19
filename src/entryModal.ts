@@ -1,19 +1,27 @@
-import { App, Modal } from "obsidian";
+import { App, Modal, Setting } from "obsidian";
 
 export interface EntryModalOptions {
-	title: string;
+	/** the series being logged, e.g. "Severance" */
+	seriesName: string;
+	/** the unit noun for this type, e.g. "episode", "page" */
+	typeLabel: string;
+	/** the type's marker emoji, shown in the header chip */
+	emoji: string;
 	/** pre-filled input — the next single position */
 	suggested: string;
 	/** the "from" position shown on the inclusive toggle label */
 	startToken: string;
 	inclusiveDefault: boolean;
-	/** the marker stamped on an out-of-order entry, shown on that checkbox's label */
+	/** the marker stamped on an out-of-order entry, shown on that toggle's label */
 	outOfOrderMarker: string;
+	/** live check: does the typed text land out of order? drives the inline hint. */
+	evaluate?: (value: string) => boolean;
 	onSubmit: (value: string, inclusive: boolean, outOfOrderIntended: boolean) => void;
 }
 
 export class EntryInputModal extends Modal {
 	private inputEl!: HTMLInputElement;
+	private oooHintEl!: HTMLElement;
 	private inclusive: boolean;
 	private outOfOrderIntended = false;
 
@@ -24,52 +32,69 @@ export class EntryInputModal extends Modal {
 
 	onOpen(): void {
 		const { contentEl } = this;
-		contentEl.createEl("h3", { text: this.opts.title });
+		contentEl.empty();
+		contentEl.addClass("dogear-log-modal");
 
-		this.inputEl = contentEl.createEl("input", { type: "text" });
+		// --- header: type-emoji chip + series name + unit label ---
+		const header = contentEl.createDiv({ cls: "dogear-modal-header" });
+		header.createDiv({ cls: "dogear-modal-emoji", text: this.opts.emoji });
+		const heading = header.createDiv({ cls: "dogear-modal-heading" });
+		heading.createDiv({ cls: "dogear-modal-title", text: this.opts.seriesName });
+		heading.createDiv({ cls: "dogear-modal-subtitle", text: `Log ${this.opts.typeLabel}` });
+
+		// --- the position input, prominent, with a "next up" hint ---
+		const field = contentEl.createDiv({ cls: "dogear-field" });
+		this.inputEl = field.createEl("input", { type: "text", cls: "dogear-entry-input" });
 		this.inputEl.value = this.opts.suggested;
-		this.inputEl.addClass("dogear-entry-input");
 		this.inputEl.addEventListener("keydown", (evt) => {
 			if (evt.key === "Enter") {
 				evt.preventDefault();
 				this.submit();
 			}
 		});
+		this.inputEl.addEventListener("input", () => this.refreshHint());
+		field.createDiv({ cls: "dogear-field-hint", text: `next up · ${this.opts.suggested}` });
 
-		// declare intent UP FRONT: "yes, I know this jumps around — don't flag it".
-		// checked => suppress the out-of-order marker even when the span breaks sequence.
-		const oooRow = contentEl.createDiv({ cls: "dogear-inclusive-row" });
-		const oooCheckbox = oooRow.createEl("input", { type: "checkbox" });
-		oooCheckbox.checked = this.outOfOrderIntended;
-		oooCheckbox.id = "dogear-out-of-order";
-		const oooLabel = oooRow.createEl("label", {
-			text: ` Adding out of order (intended) — no ${this.opts.outOfOrderMarker}`,
-		});
-		oooLabel.htmlFor = "dogear-out-of-order";
-		oooCheckbox.addEventListener("change", () => {
-			this.outOfOrderIntended = oooCheckbox.checked;
-		});
+		// --- options card: two native toggles with a divider between them ---
+		const options = contentEl.createDiv({ cls: "dogear-options" });
 
-		// progressive disclosure: one click switches between "one at a time" and
-		// "everything from where I was up to here".
-		const toggleRow = contentEl.createDiv({ cls: "dogear-inclusive-row" });
-		const checkbox = toggleRow.createEl("input", { type: "checkbox" });
-		checkbox.checked = this.inclusive;
-		checkbox.id = "dogear-inclusive";
-		const label = toggleRow.createEl("label", {
-			text: ` Inclusive range (from ${this.opts.startToken})`,
-		});
-		label.htmlFor = "dogear-inclusive";
-		checkbox.addEventListener("change", () => {
-			this.inclusive = checkbox.checked;
-		});
+		const ooo = new Setting(options)
+			.setName("Adding out of order")
+			.setDesc(`Log this jump on purpose — no ${this.opts.outOfOrderMarker}`)
+			.addToggle((t) =>
+				t.setValue(this.outOfOrderIntended).onChange((v) => {
+					this.outOfOrderIntended = v;
+					this.refreshHint();
+				})
+			);
+		this.oooHintEl = ooo.nameEl.createSpan({ cls: "dogear-badge" });
 
-		const buttonRow = contentEl.createDiv({ cls: "dogear-modal-buttons" });
-		const submitBtn = buttonRow.createEl("button", { text: "Log dogear", cls: "mod-cta" });
+		new Setting(options)
+			.setName("Inclusive range")
+			.setDesc(`Everything from ${this.opts.startToken} up to here`)
+			.addToggle((t) =>
+				t.setValue(this.inclusive).onChange((v) => {
+					this.inclusive = v;
+				})
+			);
+
+		// --- footer: primary action + a keyboard hint ---
+		const footer = contentEl.createDiv({ cls: "dogear-modal-footer" });
+		footer.createSpan({ cls: "dogear-kbd-hint", text: "↵ to log" });
+		const submitBtn = footer.createEl("button", { text: "Log dogear", cls: "mod-cta" });
 		submitBtn.addEventListener("click", () => this.submit());
 
+		this.refreshHint();
 		this.inputEl.focus();
 		this.inputEl.select();
+	}
+
+	/** Light the out-of-order row when the typed position jumps AND the user hasn't
+	 *  already declared the jump — a nudge, never a block. */
+	private refreshHint(): void {
+		const jumps = !this.outOfOrderIntended && (this.opts.evaluate?.(this.inputEl.value.trim()) ?? false);
+		this.oooHintEl.toggleClass("is-visible", jumps);
+		this.oooHintEl.setText(jumps ? "looks out of order" : "");
 	}
 
 	onClose(): void {
