@@ -150,6 +150,18 @@ The engine — `src/mediaTypes.ts` (the position tuple, grammar, and built-in re
 
 One stylistic note: the README and UI text keep to [E-Prime](https://en.wikipedia.org/wiki/E-Prime) — English without any form of "to be" — as a small tribute to Korzybski and Robert Anton Wilson, who argued that dropping "is" makes claims about *what happened* easier to tell apart from claims about *what things really are*. A plugin whose whole job involves marking where you stopped might as well keep careful language about it.
 
+## Buy me a coffee (or, uh, a bitcoin?)
+
+No tip jar popup, no subscription, no guilting you into buying me a coffee. My hobby projects cost nothing. They always will. But I do take magic internet money :3
+
+| Coin | Address |
+| --- | --- |
+| ☕ Bitcoin (BTC) | `bc1qk69hgdnqchv0kjcwv2t9pdlj8ngxllp2pevgxr` |
+| 🍵 Ethereum (ETH) | `0x0Bee36423cE9D7c8c8349d56a17a6e90eB691221` |
+| 🥤 Solana (SOL) | `esDXQ53bVfKtq6iWknyABBu5KSApCsUGA4nCWNGNUQ8` |
+
+Copy an address from this page only, and compare the first and last characters before sending.
+
 ## License
 
 [MIT](LICENSE)
